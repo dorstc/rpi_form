@@ -57,7 +57,7 @@ export function computeVerifiedSummary(entries = [], track = 'faculty') {
     verifiedCategoryA: breakdown.categoryTotals.A || 0,
     reviewedCount,
     totalCount: entries.length,
-    allReviewed: entries.length > 0 && reviewedCount === entries.length,
+    allReviewed: reviewedCount === entries.length,
   };
 }
 

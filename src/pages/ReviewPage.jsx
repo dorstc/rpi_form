@@ -5,6 +5,8 @@ import {
   Award,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Edit3,
   ExternalLink,
@@ -18,11 +20,12 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Table2,
   XCircle,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import { ROLES, useAuth } from '../context/AuthContext';
-import { DEPARTMENTS } from '../lib/applications';
+import { fetchDepartments } from '../lib/departments';
 import {
   computeVerifiedSummary,
   extractDriveFileId,
@@ -35,6 +38,7 @@ import {
   CATEGORIES,
   SCORING_LOOKUP,
   TRACKS,
+  calculateRPIGrantBreakdown,
   getActiveCategoriesForTrack,
 } from '../lib/scoring';
 
@@ -96,6 +100,7 @@ export default function ReviewPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [applications, setApplications] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [loadingQueue, setLoadingQueue] = useState(true);
   const [supabaseConfigured, setSupabaseConfigured] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
@@ -104,6 +109,7 @@ export default function ReviewPage() {
   const [selectedApp, setSelectedApp] = useState(null);
   const [selectedEntryId, setSelectedEntryId] = useState(null);
   const [selectedFileIndex, setSelectedFileIndex] = useState(0);
+  const [showBreakdown, setShowBreakdown] = useState(true);
 
   // Per-item action UI state ('edit' | 'reject' | null)
   const [itemAction, setItemAction] = useState({
@@ -126,11 +132,15 @@ export default function ReviewPage() {
     setLoadingQueue(true);
     setErrorMsg('');
     try {
-      const res = await fetchReviewApplications({
-        status: activeTab,
-        lockedDepartment: lockedDeptName,
-      });
+      const [res, deptRes] = await Promise.all([
+        fetchReviewApplications({
+          status: activeTab,
+          lockedDepartment: lockedDeptName,
+        }),
+        fetchDepartments({ includeInactive: false }),
+      ]);
       setApplications(res.applications);
+      setDepartments(deptRes.departments || []);
       setSupabaseConfigured(res.configured);
     } catch (err) {
       setErrorMsg(err.message || 'Unable to load review queue.');
@@ -143,15 +153,15 @@ export default function ReviewPage() {
     loadQueue();
   }, [loadQueue]);
 
-  // Unique departments available in filter dropdown
+  // Unique departments available in filter dropdown (from Supabase + applications)
   const departmentOptions = useMemo(() => {
-    const set = new Set(DEPARTMENTS);
+    const set = new Set(departments.map((d) => d.name));
     applications.forEach((app) => {
       if (app.department) set.add(app.department);
     });
     if (lockedDeptName) set.add(lockedDeptName);
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [applications, lockedDeptName]);
+  }, [departments, applications, lockedDeptName]);
 
   const filteredApplications = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -214,6 +224,15 @@ export default function ReviewPage() {
   const activeFile = selectedFiles[selectedFileIndex] || selectedFiles[0] || null;
   const activePreviewUrl = getDrivePreviewUrl(activeFile);
   const activeFileId = extractDriveFileId(activeFile);
+
+  const claimedSummary = useMemo(() => {
+    if (!selectedApp) return null;
+    return calculateRPIGrantBreakdown(
+      selectedApp.achievements || [],
+      selectedApp.track,
+      { useVerified: false }
+    );
+  }, [selectedApp]);
 
   const liveSummary = useMemo(() => {
     if (!selectedApp) return null;
@@ -452,6 +471,140 @@ export default function ReviewPage() {
             </div>
           </div>
         )}
+
+        {/* Reviewer Scoring Breakdown Report (Categories A–G) */}
+        <div className="mx-auto mt-4 w-full max-w-[1600px] px-4 sm:px-6">
+          <div className="rounded-2xl border border-stone-200 bg-white shadow-2xs overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowBreakdown((prev) => !prev)}
+              className="flex w-full items-center justify-between gap-4 border-b border-stone-200 bg-[#faf8f4] px-5 py-3 text-left cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5">
+                <Table2 className="h-4 w-4 text-maroon-800" />
+                <div>
+                  <h2 className="font-serif text-base font-bold text-slate-900 sm:text-lg">
+                    Scoring Breakdown Report (Categories A–G)
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Category-wise claimed items, weightage, claimed vs. verified points,
+                    and total RPI score
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-maroon-800">
+                {showBreakdown ? 'Hide Table' : 'Show Table'}
+                {showBreakdown ? (
+                  <ChevronUp className="h-4 w-4" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" />
+                )}
+              </span>
+            </button>
+
+            {showBreakdown && claimedSummary && (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-stone-200 bg-stone-50/80 font-bold uppercase tracking-wider text-slate-600">
+                      <th className="px-4 py-2.5">Category (A–G)</th>
+                      <th className="px-4 py-2.5 text-right">Claimed Items</th>
+                      <th className="px-4 py-2.5 text-right">Weightage</th>
+                      <th className="px-4 py-2.5 text-right">Claimed Points (Raw)</th>
+                      <th className="px-4 py-2.5 text-right">Claimed Weighted</th>
+                      <th className="px-4 py-2.5 text-right">Verified Points (Raw)</th>
+                      <th className="px-4 py-2.5 text-right">Verified Weighted</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-200">
+                    {Object.values(CATEGORIES).map((cat) => {
+                      const isTrackApplicable = cat.tracks.includes(
+                        selectedApp.track === TRACKS.SCHOLAR
+                          ? TRACKS.SCHOLAR
+                          : TRACKS.FACULTY
+                      );
+                      const itemsInCat = (selectedApp.achievements || []).filter(
+                        (e) => e.category === cat.code
+                      ).length;
+                      const claimedRaw = claimedSummary.categoryTotals[cat.code] || 0;
+                      const claimedWeighted =
+                        claimedSummary.weightedTotals[cat.code] || 0;
+                      const verifiedRaw = liveSummary.categoryTotals[cat.code] || 0;
+                      const verifiedWeighted =
+                        liveSummary.weightedTotals[cat.code] || 0;
+
+                      return (
+                        <tr
+                          key={cat.code}
+                          className={
+                            isTrackApplicable
+                              ? 'hover:bg-stone-50/70'
+                              : 'bg-stone-50/60 text-slate-400'
+                          }
+                        >
+                          <td className="px-4 py-2.5 font-medium">
+                            <span
+                              className={`font-bold ${
+                                isTrackApplicable ? 'text-maroon-800' : 'text-slate-400'
+                              }`}
+                            >
+                              {cat.code}.
+                            </span>{' '}
+                            {cat.name}
+                            {!isTrackApplicable && (
+                              <span className="ml-2 rounded bg-stone-200/70 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+                                {cat.tracks[0] === TRACKS.FACULTY
+                                  ? 'Faculty Only'
+                                  : 'Scholar Only'}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right tabular-nums">
+                            {itemsInCat}
+                          </td>
+                          <td className="px-4 py-2.5 text-right tabular-nums">
+                            {isTrackApplicable ? cat.weightLabel : 'N/A'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right tabular-nums font-medium">
+                            {isTrackApplicable ? claimedRaw : '—'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right tabular-nums">
+                            {isTrackApplicable ? claimedWeighted.toFixed(2) : '—'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-slate-900">
+                            {isTrackApplicable ? verifiedRaw : '—'}
+                          </td>
+                          <td className="px-4 py-2.5 text-right tabular-nums font-bold text-maroon-900">
+                            {isTrackApplicable ? verifiedWeighted.toFixed(2) : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-maroon-900/20 bg-maroon-50/60 font-bold text-slate-900">
+                      <td className="px-4 py-3 font-serif text-sm text-maroon-950">
+                        Total RPI Score
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {(selectedApp.achievements || []).length}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-500">Weighted</td>
+                      <td className="px-4 py-3 text-right text-slate-500">&mdash;</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-slate-800">
+                        {claimedSummary.rpi.toFixed(2)}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-500">&mdash;</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-base text-maroon-900">
+                        {liveSummary.rpi.toFixed(2)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
 
         {/* Split-Screen Workspace */}
         <div className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-6 px-4 py-5 sm:px-6 lg:grid-cols-12">

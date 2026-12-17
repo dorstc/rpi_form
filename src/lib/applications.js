@@ -14,27 +14,6 @@ export const DEFAULT_AWARD_SETTINGS = Object.freeze({
   max_file_size_mb: 8,
 });
 
-export const DEPARTMENTS = [
-  'Botany',
-  'Chemistry',
-  'Commerce',
-  'Computer Science',
-  'Economics',
-  'Electronics',
-  'English',
-  'History',
-  'Malayalam',
-  'Mathematics',
-  'Physics',
-  'Physical Education',
-  'Political Science',
-  'Psychology',
-  'Social Work',
-  'Statistics',
-  'Visual Communication',
-  'Zoology',
-];
-
 function getLocalDraftKey(email) {
   return `santhome_rpi_draft_${(email || 'anon').trim().toLowerCase()}`;
 }

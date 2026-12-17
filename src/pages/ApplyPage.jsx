@@ -26,12 +26,12 @@ import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import {
   DEFAULT_AWARD_SETTINGS,
-  DEPARTMENTS,
   createEmptyApplication,
   fetchAwardSettings,
   loadMyApplication,
   saveApplicationDraft,
 } from '../lib/applications';
+import { fetchDepartments } from '../lib/departments';
 import {
   CATEGORIES,
   SCORING_LOOKUP,
@@ -75,6 +75,7 @@ export default function ApplyPage() {
 
   const [loadingPage, setLoadingPage] = useState(true);
   const [settings, setSettings] = useState({ ...DEFAULT_AWARD_SETTINGS });
+  const [departments, setDepartments] = useState([]);
   const [application, setApplication] = useState(() => createEmptyApplication(user));
   const [entries, setEntries] = useState([]);
   const [currentStep, setCurrentStep] = useState(1);
@@ -115,13 +116,15 @@ export default function ApplyPage() {
       setLoadingPage(true);
       setPageError('');
       try {
-        const [loadedSettings, loadedApp] = await Promise.all([
+        const [loadedSettings, loadedApp, loadedDepts] = await Promise.all([
           fetchAwardSettings(),
           loadMyApplication(user),
+          fetchDepartments({ includeInactive: false }),
         ]);
 
         if (!mounted) return;
         setSettings(loadedSettings);
+        setDepartments(loadedDepts.departments || []);
         setApplication(loadedApp.application);
         setEntries(loadedApp.entries);
         setSaveState({
@@ -321,9 +324,6 @@ export default function ApplyPage() {
       if (!application.guide_name?.trim()) {
         return 'Step 1: Research Supervisor / Guide Name is required for Scholars.';
       }
-    }
-    if (entries.length === 0) {
-      return 'Step 2: Please add at least one achievement entry with evidence before submitting.';
     }
     if (!application.declaration_accepted) {
       return 'Step 3: Please accept the declaration checkbox before submitting.';
@@ -611,11 +611,18 @@ export default function ApplyPage() {
                   className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm disabled:bg-stone-50 focus:border-maroon-800 focus:outline-none"
                 >
                   <option value="">Select Department</option>
-                  {DEPARTMENTS.map((dept) => (
-                    <option key={dept} value={dept}>
-                      {dept}
+                  {departments.map((dept) => (
+                    <option key={dept.id || dept.name} value={dept.name}>
+                      {dept.name}
                     </option>
                   ))}
+                  {application.department &&
+                    application.department !== 'Other' &&
+                    !departments.some((d) => d.name === application.department) && (
+                      <option value={application.department}>
+                        {application.department}
+                      </option>
+                    )}
                   <option value="Other">Other / Interdisciplinary</option>
                 </select>
               </div>
@@ -1227,8 +1234,9 @@ export default function ApplyPage() {
 
               {entries.length === 0 ? (
                 <p className="py-8 text-center text-sm text-slate-500">
-                  No achievements added yet. Return to Step 2 to add entries and
-                  upload evidence.
+                  No achievement entries added. All sections (A–G) are optional—any
+                  empty section scores 0, and your Claimed RPI will be submitted as{' '}
+                  <strong className="tabular-nums text-slate-700">0.00</strong>.
                 </p>
               ) : (
                 <div className="mt-4 divide-y divide-stone-200">

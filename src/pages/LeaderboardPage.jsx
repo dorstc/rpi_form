@@ -22,9 +22,9 @@ import {
 } from '../lib/admin';
 import {
   DEFAULT_AWARD_SETTINGS,
-  DEPARTMENTS,
   fetchAwardSettings,
 } from '../lib/applications';
+import { fetchDepartments } from '../lib/departments';
 import { TRACKS } from '../lib/scoring';
 
 const TABS = [
@@ -171,6 +171,7 @@ export default function LeaderboardPage() {
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState({ ...DEFAULT_AWARD_SETTINGS });
   const [applications, setApplications] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [configured, setConfigured] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -178,8 +179,12 @@ export default function LeaderboardPage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const loadedSettings = await fetchAwardSettings();
+      const [loadedSettings, deptRes] = await Promise.all([
+        fetchAwardSettings(),
+        fetchDepartments({ includeInactive: false }),
+      ]);
       setSettings(loadedSettings);
+      setDepartments(deptRes.departments || []);
 
       if (loadedSettings.leaderboard_public || isPrivileged) {
         const res = await fetchLeaderboardApplications();
@@ -213,12 +218,12 @@ export default function LeaderboardPage() {
   }, [applications, settings.exclude_previous_college_winners]);
 
   const departmentOptions = useMemo(() => {
-    const set = new Set(DEPARTMENTS);
+    const set = new Set(departments.map((d) => d.name));
     applications.forEach((app) => {
       if (app.department) set.add(app.department);
     });
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [applications]);
+  }, [departments, applications]);
 
   const deptGroupedRows = useMemo(() => {
     const targetTrack =
