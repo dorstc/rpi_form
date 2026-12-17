@@ -20,6 +20,7 @@ import {
 } from '../lib/applications';
 import { fetchDepartments } from '../lib/departments';
 import {
+  APPLICATION_OPTIONS,
   CATEGORIES,
   SCORING_LOOKUP,
   TRACKS,
@@ -150,8 +151,12 @@ export default function ApplyPage() {
   }, [userId, userEmail]);
 
   const activeCategories = useMemo(
-    () => getActiveCategoriesForTrack(application.track),
-    [application.track]
+    () =>
+      getActiveCategoriesForTrack(
+        application.track,
+        application.application_option
+      ),
+    [application.track, application.application_option]
   );
 
   // Ordered sections for left rail & Next/Previous bar
@@ -572,7 +577,7 @@ export default function ApplyPage() {
                     {
                       id: TRACKS.SCHOLAR,
                       title: 'Research Scholar Track',
-                      note: 'Department scholar award · Categories A–C & G',
+                      note: 'Department scholar award · Categories A–C, E–G',
                     },
                   ].map((item) => {
                     const selected = application.track === item.id;
@@ -597,10 +602,59 @@ export default function ApplyPage() {
                   })}
                 </div>
 
+                {/* Application Option Toggle */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                    Application Purpose <span className="text-rose-600">*</span>
+                  </label>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {[
+                      {
+                        id: APPLICATION_OPTIONS.INCENTIVE_ONLY,
+                        title: 'I opt for Paper publications incentive only',
+                        note: 'Fill only Category A (Publications) and submit.',
+                      },
+                      {
+                        id: APPLICATION_OPTIONS.AWARD,
+                        title:
+                          application.track === TRACKS.SCHOLAR
+                            ? 'I opt for Best Research Scholar Award'
+                            : 'I opt for Best Researcher Award',
+                        note:
+                          application.track === TRACKS.SCHOLAR
+                            ? 'Submit across eligible Categories A–C, E–G.'
+                            : 'Submit across eligible Categories A–F.',
+                      },
+                    ].map((opt) => {
+                      const currentOpt =
+                        application.application_option || APPLICATION_OPTIONS.AWARD;
+                      const selected = currentOpt === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={isReadOnly}
+                          onClick={() => updateField('application_option', opt.id)}
+                          className={`rounded-md border px-4 py-3 text-left transition cursor-pointer disabled:cursor-not-allowed ${
+                            selected
+                              ? 'border-navy-800 bg-navy-50'
+                              : 'border-slate-200 bg-white hover:border-slate-300'
+                          }`}
+                        >
+                          <p className="text-sm font-semibold text-slate-900">
+                            {opt.title}
+                          </p>
+                          <p className="mt-0.5 text-xs text-slate-500">{opt.note}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {incompatibleEntries.length > 0 && (
                   <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                    {incompatibleEntries.length} entry(s) belong to the other track and
-                    are excluded from your {application.track} RPI calculation.
+                    {incompatibleEntries.length} saved entry(s) belong to another track or
+                    application option and are excluded from this submission.
                   </p>
                 )}
 
@@ -859,11 +913,40 @@ export default function ApplyPage() {
                 )}
 
                 <div className="divide-y divide-slate-200">
-                  {getSubcategoriesForTrack(activeSection, application.track).map(
-                    (sub) => {
+                  {(() => {
+                    const subs = getSubcategoriesForTrack(
+                      activeSection,
+                      application.track
+                    );
+                    const renderedSubs = [];
+                    let vacancyHandled = false;
+                    for (const sub of subs) {
+                      if (
+                        activeSection === 'D' &&
+                        sub.code.startsWith('PHD_VACANCY_')
+                      ) {
+                        if (!vacancyHandled) {
+                          vacancyHandled = true;
+                          renderedSubs.push({
+                            code: 'PHD_VACANCY_100',
+                            label: 'Ph.D. Guide Vacancies Filled',
+                            matchCodes: [
+                              'PHD_VACANCY_100',
+                              'PHD_VACANCY_50_TO_99',
+                              'PHD_VACANCY_BELOW_50',
+                            ],
+                          });
+                        }
+                      } else {
+                        renderedSubs.push({ ...sub, matchCodes: [sub.code] });
+                      }
+                    }
+                    return renderedSubs;
+                  })().map((sub) => {
                       const subEntries = entries.filter(
                         (e) =>
-                          e.category === activeSection && e.subcategory === sub.code
+                          e.category === activeSection &&
+                          sub.matchCodes.includes(e.subcategory)
                       );
 
                       return (
@@ -914,6 +997,17 @@ export default function ApplyPage() {
                                     <p className="text-[11px] text-slate-500">
                                       {[
                                         entry.event_date,
+                                        entry.metadata?.quantity > 1
+                                          ? `n = ${entry.metadata.quantity}`
+                                          : null,
+                                        entry.metadata?.scholar_name
+                                          ? `Scholar: ${entry.metadata.scholar_name}`
+                                          : null,
+                                        entry.metadata?.fill_percent !== undefined
+                                          ? `${entry.metadata.total_vacancies ?? ''}/${
+                                              entry.metadata.filled_vacancies ?? ''
+                                            } (${entry.metadata.fill_percent}% filled)`
+                                          : null,
                                         entry.metadata?.total_authors
                                           ? `${entry.metadata.total_authors} author(s)`
                                           : entry.author_role,
@@ -1028,7 +1122,13 @@ export default function ApplyPage() {
                     <p className="mt-0.5 text-xs text-slate-500">
                       {application.applicant_name || 'Applicant'} ·{' '}
                       {application.department || 'No department'} ·{' '}
-                      <span className="capitalize">{application.track}</span> track
+                      <span className="capitalize">{application.track}</span> track ·{' '}
+                      {application.application_option ===
+                      APPLICATION_OPTIONS.INCENTIVE_ONLY
+                        ? 'Paper publications incentive only'
+                        : application.track === TRACKS.SCHOLAR
+                        ? 'Best Research Scholar Award'
+                        : 'Best Researcher Award'}
                     </p>
                   </div>
                   {!isReadOnly && (
@@ -1080,10 +1180,16 @@ export default function ApplyPage() {
                       <tr className="border-t border-slate-300 font-semibold text-slate-900">
                         <td className="py-3 pr-4">Total Submitted</td>
                         <td className="py-3 px-3 text-right tabular-nums">
-                          {entries.length}
+                          {
+                            entries.filter((e) =>
+                              activeCategories.includes(e.category)
+                            ).length
+                          }
                         </td>
                         <td className="py-3 pl-3 text-right tabular-nums">
-                          {entries.reduce((sum, e) => sum + (e.files?.length || 0), 0)}
+                          {entries
+                            .filter((e) => activeCategories.includes(e.category))
+                            .reduce((sum, e) => sum + (e.files?.length || 0), 0)}
                         </td>
                       </tr>
                     </tfoot>

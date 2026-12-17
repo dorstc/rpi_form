@@ -242,6 +242,7 @@ export function exportMasterCsv(applications = []) {
     'Email',
     'Department',
     'Track',
+    'Application Option',
     'Status',
     'Designation / Mode',
     'Employee / Reg No',
@@ -281,6 +282,9 @@ export function exportMasterCsv(applications = []) {
       app.applicant_email || '',
       app.department || '',
       app.track || '',
+      app.application_option === 'incentive_only'
+        ? 'Incentive Only'
+        : 'Research Award',
       app.status || '',
       app.track === 'faculty' ? app.designation || '' : app.scholar_type || '',
       app.track === 'faculty'

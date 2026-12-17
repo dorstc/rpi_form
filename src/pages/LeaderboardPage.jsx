@@ -12,7 +12,7 @@ import {
   fetchAwardSettings,
 } from '../lib/applications';
 import { fetchDepartments } from '../lib/departments';
-import { TRACKS } from '../lib/scoring';
+import { APPLICATION_OPTIONS, TRACKS } from '../lib/scoring';
 
 const TABS = [
   { id: 'college_faculty', label: 'College Best Faculty' },
@@ -170,6 +170,9 @@ export default function LeaderboardPage() {
   const collegeFacultyRows = useMemo(() => {
     const filtered = applications.filter((app) => {
       if (app.track !== TRACKS.FACULTY) return false;
+      if (app.application_option === APPLICATION_OPTIONS.INCENTIVE_ONLY) {
+        return false;
+      }
       if (settings.exclude_previous_college_winners && app.previous_college_winner) {
         return false;
       }
@@ -191,6 +194,9 @@ export default function LeaderboardPage() {
       activeTab === 'dept_scholar' ? TRACKS.SCHOLAR : TRACKS.FACULTY;
     const trackRows = applications.filter((app) => {
       if (app.track !== targetTrack) return false;
+      if (app.application_option === APPLICATION_OPTIONS.INCENTIVE_ONLY) {
+        return false;
+      }
       if (
         selectedDepartment !== 'ALL' &&
         (app.department || '').toLowerCase() !== selectedDepartment.toLowerCase()

@@ -17,6 +17,7 @@ import {
   calculateConsultancyPoints,
   calculateEntryPoints,
   calculateJournalAssessment,
+  calculatePhdVacancySlab,
   isJournalSubcategory,
 } from '../lib/scoring';
 import { isDriveUploadConfigured } from '../lib/supabase';
@@ -26,6 +27,19 @@ const PROJECT_SLAB_CODES = [
   'MAJOR_PROJECT',
   'MINOR_PROJECT',
   'MICRO_PROJECT',
+];
+
+const QUANTITY_SUBCATEGORIES = [
+  'GRANTED_PATENT',
+  'FILED_PATENT',
+  'TECH_TRANSFER',
+  'PHD_AWARDED',
+];
+
+const VACANCY_SUBCATEGORIES = [
+  'PHD_VACANCY_100',
+  'PHD_VACANCY_50_TO_99',
+  'PHD_VACANCY_BELOW_50',
 ];
 
 function isValidHttpUrl(value) {
@@ -54,6 +68,13 @@ export default function AddEntryDrawer({
   const isProjectSlab =
     category === 'B' && PROJECT_SLAB_CODES.includes(subcategory);
   const isConsultancy = category === 'C' && subcategory === 'CONSULTANCY';
+  const isQuantityBased = QUANTITY_SUBCATEGORIES.includes(subcategory);
+  const isPhdAwarded = category === 'D' && subcategory === 'PHD_AWARDED';
+  const isVacancyEntry =
+    category === 'D' && VACANCY_SUBCATEGORIES.includes(subcategory);
+
+  const minDate = settings?.assessment_start || '2025-12-01';
+  const maxDate = settings?.assessment_end || '2026-11-30';
 
   const [title, setTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
@@ -70,6 +91,10 @@ export default function AddEntryDrawer({
   const [sanctionedAmount, setSanctionedAmount] = useState('');
   const [durationYears, setDurationYears] = useState('1');
   const [amountReceived, setAmountReceived] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [scholarName, setScholarName] = useState('');
+  const [totalVacancies, setTotalVacancies] = useState('');
+  const [filledVacancies, setFilledVacancies] = useState('');
   const [detailNote, setDetailNote] = useState('');
   const [exatUrl, setExatUrl] = useState('');
   const [files, setFiles] = useState([]);
@@ -140,6 +165,14 @@ export default function AddEntryDrawer({
           ? String(initialEntry.amount_received)
           : ''
       );
+      setQuantity(String(meta.quantity || 1));
+      setScholarName(meta.scholar_name || '');
+      setTotalVacancies(
+        meta.total_vacancies !== undefined ? String(meta.total_vacancies) : ''
+      );
+      setFilledVacancies(
+        meta.filled_vacancies !== undefined ? String(meta.filled_vacancies) : ''
+      );
       setDetailNote(meta.detail || '');
       setExatUrl(initialEntry.exat_url || '');
       setFiles(Array.isArray(initialEntry.files) ? initialEntry.files : []);
@@ -157,6 +190,10 @@ export default function AddEntryDrawer({
       setSanctionedAmount('');
       setDurationYears('1');
       setAmountReceived('');
+      setQuantity('1');
+      setScholarName('');
+      setTotalVacancies('');
+      setFilledVacancies('');
       setDetailNote('');
       setExatUrl('');
       setFiles([]);
@@ -239,12 +276,20 @@ export default function AddEntryDrawer({
     );
   }, [isProjectSlab, sanctionedAmount, durationYears, projectRole]);
 
+  const vacancyCalc = useMemo(() => {
+    if (!isVacancyEntry) return null;
+    return calculatePhdVacancySlab(totalVacancies, filledVacancies);
+  }, [isVacancyEntry, totalVacancies, filledVacancies]);
+
   const effectiveSubcategory = useMemo(() => {
     if (isProjectSlab && fundingCalc?.slabCode) {
       return fundingCalc.slabCode;
     }
+    if (isVacancyEntry && vacancyCalc?.slabCode) {
+      return vacancyCalc.slabCode;
+    }
     return subcategory;
-  }, [isProjectSlab, fundingCalc, subcategory]);
+  }, [isProjectSlab, fundingCalc, isVacancyEntry, vacancyCalc, subcategory]);
 
   const consultancyPoints = useMemo(() => {
     if (!isConsultancy) return 0;
@@ -261,6 +306,9 @@ export default function AddEntryDrawer({
     if (isConsultancy) {
       return consultancyPoints;
     }
+    if (isVacancyEntry) {
+      return vacancyCalc?.points ?? 0;
+    }
     return calculateEntryPoints({
       category,
       subcategory: effectiveSubcategory,
@@ -270,14 +318,19 @@ export default function AddEntryDrawer({
       sanctionedAmount,
       durationYears,
       amountReceived,
+      quantity,
+      totalVacancies,
+      filledVacancies,
     });
   }, [
     isJournalPaper,
     journalAssessment,
     isProjectSlab,
     isConsultancy,
+    isVacancyEntry,
     fundingCalc,
     consultancyPoints,
+    vacancyCalc,
     category,
     effectiveSubcategory,
     track,
@@ -286,6 +339,9 @@ export default function AddEntryDrawer({
     sanctionedAmount,
     durationYears,
     amountReceived,
+    quantity,
+    totalVacancies,
+    filledVacancies,
   ]);
 
   if (!isOpen) return null;
@@ -340,6 +396,22 @@ export default function AddEntryDrawer({
         ...(initialEntry?.metadata || {}),
         detail: detailNote.trim(),
         annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
+        ...(isQuantityBased
+          ? { quantity: Math.max(1, parseInt(quantity, 10) || 1) }
+          : {}),
+        ...(isPhdAwarded
+          ? {
+              scholar_name: scholarName.trim(),
+              defence_date: eventDate || null,
+            }
+          : {}),
+        ...(isVacancyEntry
+          ? {
+              total_vacancies: vacancyCalc?.totalVacancies || 0,
+              filled_vacancies: vacancyCalc?.filledVacancies || 0,
+              fill_percent: vacancyCalc?.fillPercent || 0,
+            }
+          : {}),
         ...(isJournalPaper
           ? {
               total_authors: parsedTotalAuthors,
@@ -483,6 +555,38 @@ export default function AddEntryDrawer({
       return;
     }
 
+    if (eventDate && (eventDate < minDate || eventDate > maxDate)) {
+      setErrorMsg(`Date must be between ${minDate} and ${maxDate}.`);
+      return;
+    }
+
+    if (isPhdAwarded) {
+      if (!scholarName.trim()) {
+        setErrorMsg('Enter the Name of Scholar.');
+        return;
+      }
+      if (!eventDate) {
+        setErrorMsg('Select the Date of Defence within the assessment period.');
+        return;
+      }
+    }
+
+    if (isVacancyEntry) {
+      const totalV = parseInt(totalVacancies, 10);
+      const filledV = parseInt(filledVacancies, 10);
+      if (!(totalV > 0) || !Number.isFinite(filledV) || filledV < 0 || filledV > totalV) {
+        setErrorMsg(
+          'Enter valid No. of Vacancies (> 0) and Vacancies filled (0 to total).'
+        );
+        return;
+      }
+    }
+
+    if (isQuantityBased && !(parseInt(quantity, 10) >= 1)) {
+      setErrorMsg('Enter a valid count (n >= 1).');
+      return;
+    }
+
     if (isJournalPaper) {
       if (!(parseInt(totalAuthors, 10) >= 1)) {
         setErrorMsg('Enter the total number of authors (at least 1).');
@@ -612,16 +716,19 @@ export default function AddEntryDrawer({
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                Date
+                {isPhdAwarded ? 'Date of Defence' : 'Date'}
+                {isPhdAwarded && <span className="text-rose-600"> *</span>}
               </label>
               <input
                 type="date"
+                min={minDate}
+                max={maxDate}
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
               />
               <p className="mt-1 text-[11px] text-slate-400">
-                {settings?.assessment_start} to {settings?.assessment_end}
+                {minDate} to {maxDate}
               </p>
             </div>
           </div>
@@ -837,8 +944,8 @@ export default function AddEntryDrawer({
                     onChange={(e) => setProjectRole(e.target.value)}
                     className="w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:border-navy-800 focus:outline-none"
                   >
-                    <option value="PI">PI</option>
-                    <option value="CO_PI">Co-PI</option>
+                    <option value="PI">Principal Investigator (PI)</option>
+                    <option value="CO_PI">Co-Principal Investigator (Co-PI)</option>
                   </select>
                 </div>
               </div>
@@ -855,12 +962,22 @@ export default function AddEntryDrawer({
             </div>
           )}
 
+          {category === 'B' && subcategory === 'EXT_TRAVEL_GRANT_FAC' && (
+            <p className="border-t border-slate-200 pt-4 text-xs text-slate-600">
+              Investigator Role:{' '}
+              <strong className="text-slate-900">
+                Principal Investigator (PI) / Recipient
+              </strong>{' '}
+              (Co-PI: N/A)
+            </p>
+          )}
+
           {category === 'B' && subcategory === 'PROJECT_SUBMISSION' && (
             <div className="border-t border-slate-200 pt-4 space-y-2">
               <label className="block text-xs font-medium text-slate-700">
                 Investigator Role
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {['PI', 'CO_PI'].map((roleKey) => (
                   <label
                     key={roleKey}
@@ -878,10 +995,92 @@ export default function AddEntryDrawer({
                       onChange={() => setProjectRole(roleKey)}
                       className="accent-navy-800"
                     />
-                    <span>{roleKey === 'PI' ? 'PI' : 'Co-PI'}</span>
+                    <span>
+                      {roleKey === 'PI'
+                        ? 'Principal Investigator (PI)'
+                        : 'Co-Principal Investigator (Co-PI)'}
+                    </span>
                   </label>
                 ))}
               </div>
+            </div>
+          )}
+
+          {isQuantityBased && (
+            <div className="border-t border-slate-200 pt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  {isPhdAwarded ? 'Number of Ph.D.s Awarded (n)' : 'Number (n)'}{' '}
+                  <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  className="w-32 rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
+                  required
+                />
+              </div>
+
+              {isPhdAwarded && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                    Name of Scholar(s) <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={scholarName}
+                    onChange={(e) => setScholarName(e.target.value)}
+                    placeholder="Scholar name(s)"
+                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-navy-800 focus:outline-none"
+                    required
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {isVacancyEntry && (
+            <div className="border-t border-slate-200 pt-4 space-y-3">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                    No. of Vacancies <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={totalVacancies}
+                    onChange={(e) => setTotalVacancies(e.target.value)}
+                    placeholder="e.g., 4"
+                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                    Vacancies Filled <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={filledVacancies}
+                    onChange={(e) => setFilledVacancies(e.target.value)}
+                    placeholder="e.g., 3"
+                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
+                    required
+                  />
+                </div>
+              </div>
+              {vacancyCalc?.slabCode && (
+                <p className="text-xs text-slate-600 tabular-nums">
+                  Vacancies filled: <strong>{vacancyCalc.fillPercent}%</strong>
+                </p>
+              )}
             </div>
           )}
 
@@ -905,13 +1104,19 @@ export default function AddEntryDrawer({
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-700">
-              Particulars (Journal / Agency / Patent No.)
+              {category === 'E'
+                ? 'Description'
+                : 'Particulars (Journal / Agency / Patent No.)'}
             </label>
             <input
               type="text"
               value={detailNote}
               onChange={(e) => setDetailNote(e.target.value)}
-              placeholder="Optional identifying details"
+              placeholder={
+                category === 'E'
+                  ? 'Describe award, editorial journal, or international collaboration'
+                  : 'Optional identifying details'
+              }
               className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
             />
           </div>

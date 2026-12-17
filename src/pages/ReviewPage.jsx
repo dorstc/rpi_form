@@ -22,6 +22,7 @@ import {
   saveAchievementReview,
 } from '../lib/reviews';
 import {
+  APPLICATION_OPTIONS,
   CATEGORIES,
   SCORING_LOOKUP,
   TRACKS,
@@ -272,7 +273,10 @@ export default function ReviewPage() {
 
   const groupedAchievements = useMemo(() => {
     if (!selectedApp) return [];
-    const cats = getActiveCategoriesForTrack(selectedApp.track);
+    const cats = getActiveCategoriesForTrack(
+      selectedApp.track,
+      selectedApp.application_option
+    );
     const list = selectedApp.achievements || [];
 
     return cats
@@ -596,9 +600,23 @@ export default function ReviewPage() {
               {/* Applicant Header & Finalize Bar */}
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
                 <div>
-                  <h1 className="text-lg font-semibold text-slate-900">
-                    {selectedApp.applicant_name || selectedApp.applicant_email}
-                  </h1>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="text-lg font-semibold text-slate-900">
+                      {selectedApp.applicant_name || selectedApp.applicant_email}
+                    </h1>
+                    {selectedApp.application_option ===
+                    APPLICATION_OPTIONS.INCENTIVE_ONLY ? (
+                      <span className="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                        Publication Incentive Only
+                      </span>
+                    ) : (
+                      <span className="rounded bg-navy-50 px-2 py-0.5 text-[11px] font-medium text-navy-800">
+                        {selectedApp.track === TRACKS.SCHOLAR
+                          ? 'Best Research Scholar Award'
+                          : 'Best Researcher Award'}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-slate-500">
                     {selectedApp.applicant_email} · {selectedApp.department} ·{' '}
                     <span className="capitalize">{selectedApp.track}</span>
@@ -679,11 +697,11 @@ export default function ReviewPage() {
                         </thead>
                         <tbody className="divide-y divide-slate-200">
                           {Object.values(CATEGORIES).map((cat) => {
-                            const applicable = cat.tracks.includes(
-                              selectedApp.track === TRACKS.SCHOLAR
-                                ? TRACKS.SCHOLAR
-                                : TRACKS.FACULTY
+                            const activeCats = getActiveCategoriesForTrack(
+                              selectedApp.track,
+                              selectedApp.application_option
                             );
+                            const applicable = activeCats.includes(cat.code);
                             const count = (selectedApp.achievements || []).filter(
                               (e) => e.category === cat.code
                             ).length;
@@ -877,6 +895,17 @@ export default function ReviewPage() {
                                       <p className="text-[11px] text-slate-500">
                                         {[
                                           entry.event_date,
+                                          entry.metadata?.quantity > 1
+                                            ? `n = ${entry.metadata.quantity}`
+                                            : null,
+                                          entry.metadata?.scholar_name
+                                            ? `Scholar: ${entry.metadata.scholar_name}`
+                                            : null,
+                                          entry.metadata?.fill_percent !== undefined
+                                            ? `${entry.metadata.total_vacancies ?? ''}/${
+                                                entry.metadata.filled_vacancies ?? ''
+                                              } (${entry.metadata.fill_percent}% filled)`
+                                            : null,
                                           entry.metadata?.total_authors
                                             ? `${entry.metadata.total_authors} author(s)`
                                             : entry.author_role,
@@ -893,6 +922,7 @@ export default function ReviewPage() {
                                                 entry.amount_received
                                               ).toLocaleString('en-IN')}`
                                             : null,
+                                          entry.metadata?.detail,
                                           `${(entry.files || []).length} file(s)`,
                                           `${(entry.links || []).length} link(s)`,
                                         ]

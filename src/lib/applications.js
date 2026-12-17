@@ -1,4 +1,4 @@
-import { calculateRPIGrantBreakdown, TRACKS } from './scoring';
+import { APPLICATION_OPTIONS, calculateRPIGrantBreakdown, TRACKS } from './scoring';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export const DEFAULT_AWARD_SETTINGS = Object.freeze({
@@ -29,6 +29,7 @@ export function createEmptyApplication(user) {
     user_id: user?.id || null,
     applicant_email: (user?.email || '').trim().toLowerCase(),
     track: TRACKS.FACULTY,
+    application_option: APPLICATION_OPTIONS.AWARD,
     status: 'draft',
     applicant_name: fullNameFromMeta,
     department: '',
@@ -159,6 +160,7 @@ export async function saveApplicationDraft(user, application, entries, status = 
     user_id: user?.id || application.user_id,
     applicant_email: email,
     track: application.track,
+    application_option: application.application_option || APPLICATION_OPTIONS.AWARD,
     status,
     applicant_name: application.applicant_name?.trim() || '',
     department: application.department || '',
@@ -193,26 +195,45 @@ export async function saveApplicationDraft(user, application, entries, status = 
   }
 
   let savedApp;
-  if (application.id) {
-    const { data, error } = await supabase
+  const writeApplication = async (payloadToWrite) => {
+    if (application.id) {
+      return supabase
+        .from('applications')
+        .update(payloadToWrite)
+        .eq('id', application.id)
+        .select('*')
+        .single();
+    }
+    return supabase
       .from('applications')
-      .update(applicationPayload)
-      .eq('id', application.id)
+      .upsert(payloadToWrite, { onConflict: 'applicant_email' })
       .select('*')
       .single();
+  };
 
-    if (error) throw new Error(`Draft save failed: ${error.message}`);
-    savedApp = data;
-  } else {
-    const { data, error } = await supabase
-      .from('applications')
-      .upsert(applicationPayload, { onConflict: 'applicant_email' })
-      .select('*')
-      .single();
+  let { data: appWriteData, error: appWriteError } = await writeApplication(
+    applicationPayload
+  );
 
-    if (error) throw new Error(`Draft creation failed: ${error.message}`);
-    savedApp = data;
+  // Graceful fallback if DB hasn't added `application_option` column yet
+  if (
+    appWriteError &&
+    String(appWriteError.message || '').includes('application_option')
+  ) {
+    const { application_option: _omit, ...fallbackPayload } = applicationPayload;
+    ({ data: appWriteData, error: appWriteError } = await writeApplication(
+      fallbackPayload
+    ));
   }
+
+  if (appWriteError) {
+    throw new Error(
+      `${application.id ? 'Draft save failed' : 'Draft creation failed'}: ${
+        appWriteError.message
+      }`
+    );
+  }
+  savedApp = appWriteData;
 
   // Sync achievements for this application
   const { data: existingRows, error: fetchErr } = await supabase

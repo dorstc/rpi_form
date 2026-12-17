@@ -2,9 +2,8 @@
  * Santhome Research Awards 2025–2026 — Shared Scoring & Incentive Module
  * St. Thomas College (Autonomous), Thrissur
  *
- * - Categories A, B, C: Applicable to both Faculty and Research Scholars
- * - Categories D, E, F: Applicable to Faculty only
- * - Category G: Applicable to Research Scholars only
+ * - Categories A, B, C, E, F: Applicable to Faculty (D is Faculty-only)
+ * - Categories A, B, C, E, F, G: Applicable to Research Scholars (G is Scholar-only)
  * - Journal Publications (Q1–Q4): Author-count & role-based RPI scoring + separate
  *   monetary incentive calculation with human-readable reasoning.
  */
@@ -14,13 +13,18 @@ export const TRACKS = Object.freeze({
   SCHOLAR: 'scholar',
 });
 
+export const APPLICATION_OPTIONS = Object.freeze({
+  AWARD: 'award',
+  INCENTIVE_ONLY: 'incentive_only',
+});
+
 export const CATEGORY_WEIGHTS = Object.freeze({
   A: 0.30,
   B: 0.25,
   C: 0.15,
   D: 0.10, // Faculty only
-  E: 0.10, // Faculty only
-  F: 0.10, // Faculty only
+  E: 0.10,
+  F: 0.10,
   G: 0.10, // Scholar only
 });
 
@@ -50,7 +54,7 @@ export const CATEGORIES = Object.freeze({
     weightLabel: '30%',
     tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     overlapNote:
-      'For Q1–Q4 journals: sole author gets 100%. With 2+ authors, First and Corresponding authors each receive 100% of the score and Co-authors receive 50%. Do not duplicate Scopus/WoS entries.',
+      'Do not duplicate Scopus/WoS indexed entries across categories.',
   },
   B: {
     code: 'B',
@@ -59,7 +63,7 @@ export const CATEGORIES = Object.freeze({
     weightLabel: '25%',
     tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     overlapNote:
-      'Annualized funding = Sanctioned Amount / Duration (years). External Travel Grant is Faculty only. Do not claim submission and sanction for the same proposal in the same period.',
+      'Do not claim proposal submission and sanctioned project for the same proposal in the same period.',
   },
   C: {
     code: 'C',
@@ -68,7 +72,7 @@ export const CATEGORIES = Object.freeze({
     weightLabel: '15%',
     tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     overlapNote:
-      'Claim highest patent stage only (do not double-claim Filed and Granted for the same patent). Consultancy awards 5 pts per completed ₹5,000.',
+      'Claim highest patent stage only (do not double-claim Filed and Granted for the same patent).',
   },
   D: {
     code: 'D',
@@ -83,17 +87,18 @@ export const CATEGORIES = Object.freeze({
     name: 'Influence & Prestige',
     weight: CATEGORY_WEIGHTS.E,
     weightLabel: '10%',
-    tracks: [TRACKS.FACULTY],
+    tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     overlapNote:
-      'Applicable to Faculty track only. Editorial/Reviewer points apply once per journal per annual assessment period.',
+      'Editorial/Reviewer service applies once per Scopus/WoS journal per annual assessment period.',
   },
   F: {
     code: 'F',
     name: 'Ecosystem Development & Mentorship',
     weight: CATEGORY_WEIGHTS.F,
     weightLabel: '10%',
-    tracks: [TRACKS.FACULTY],
-    overlapNote: 'Applicable to Faculty track only.',
+    tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
+    overlapNote:
+      'MOOC/NPTEL Course and Research Infrastructure (≥ ₹20 Lakhs) are applicable to Faculty only.',
   },
   G: {
     code: 'G',
@@ -102,7 +107,7 @@ export const CATEGORIES = Object.freeze({
     weightLabel: '10%',
     tracks: [TRACKS.SCHOLAR],
     overlapNote:
-      'Applicable to Research Scholar track only. Active Participation is once per annual period; High-Impact Pre-Submission is once (≥ 2 Q1/Q2 + ≥ 2 presentations within 5 yrs).',
+      'Applicable to Research Scholar track only. Active Participation is once per annual period; High-Impact Pre-Submission is once.',
   },
 });
 
@@ -189,42 +194,42 @@ export const SCORING_LOOKUP = Object.freeze({
   B: {
     MEGA_PROJECT: {
       code: 'MEGA_PROJECT',
-      label: 'Mega Project (> ₹10L/yr)',
+      label: 'Mega Project Secured (Above ₹10 lakh/year)',
       PI: 200,
       CO_PI: 100,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     MAJOR_PROJECT: {
       code: 'MAJOR_PROJECT',
-      label: 'Major Project (> ₹5L to ₹10L/yr)',
+      label: 'Major Project Secured (Above ₹5 lakh and up to ₹10 lakh/year)',
       PI: 100,
       CO_PI: 50,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     MINOR_PROJECT: {
       code: 'MINOR_PROJECT',
-      label: 'Minor Project (₹1L to ₹5L/yr inclusive)',
+      label: 'Minor Project Secured (₹1 lakh to ₹5 lakh/year inclusive)',
       PI: 50,
       CO_PI: 25,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     MICRO_PROJECT: {
       code: 'MICRO_PROJECT',
-      label: 'Micro Project (< ₹1L/yr)',
+      label: 'Micro Project Secured (Below ₹1 lakh/year)',
       PI: 25,
       CO_PI: 12,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     EXT_TRAVEL_GRANT_FAC: {
       code: 'EXT_TRAVEL_GRANT_FAC',
-      label: 'External Travel Grant (Faculty Only)',
+      label: 'External Travel/Exchange Grant Secured (Faculty Only)',
       PI: 40,
-      CO_PI: 40,
+      CO_PI: null,
       tracks: [TRACKS.FACULTY],
     },
     PROJECT_SUBMISSION: {
       code: 'PROJECT_SUBMISSION',
-      label: 'Project Proposal Submission',
+      label: 'Project Submission',
       PI: 10,
       CO_PI: 5,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
@@ -234,19 +239,21 @@ export const SCORING_LOOKUP = Object.freeze({
   C: {
     GRANTED_PATENT: {
       code: 'GRANTED_PATENT',
-      label: 'Granted Patent (Highest Stage Only)',
+      label: 'Granted Patent',
       points: 250,
+      supportsQuantity: true,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     FILED_PATENT: {
       code: 'FILED_PATENT',
       label: 'Filed Patent',
       points: 50,
+      supportsQuantity: true,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     CONSULTANCY: {
       code: 'CONSULTANCY',
-      label: 'Consultancy (FLOOR(amount / 5000) * 5)',
+      label: 'Consultancy Revenue',
       unitAmount: 5000,
       unitPoints: 5,
       isFormula: true,
@@ -254,8 +261,9 @@ export const SCORING_LOOKUP = Object.freeze({
     },
     TECH_TRANSFER: {
       code: 'TECH_TRANSFER',
-      label: 'Technology Transfer',
+      label: 'Technology Transfer / Product Commercialization',
       points: 150,
+      supportsQuantity: true,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
   },
@@ -263,26 +271,30 @@ export const SCORING_LOOKUP = Object.freeze({
   D: {
     PHD_AWARDED: {
       code: 'PHD_AWARDED',
-      label: 'Ph.D. Awarded',
+      label: 'PhDs Awarded (during the period)',
       points: 150,
+      supportsQuantity: true,
       tracks: [TRACKS.FACULTY],
     },
     PHD_VACANCY_100: {
       code: 'PHD_VACANCY_100',
-      label: 'Ph.D. Vacancy Filled (100%)',
+      label: 'Ph.D. Guide Vacancies Filled (100%)',
       points: 10,
+      isVacancySlab: true,
       tracks: [TRACKS.FACULTY],
     },
     PHD_VACANCY_50_TO_99: {
       code: 'PHD_VACANCY_50_TO_99',
-      label: 'Ph.D. Vacancy Filled (50%–99%)',
+      label: 'Ph.D. Guide Vacancies Filled (50%–99%)',
       points: 5,
+      isVacancySlab: true,
       tracks: [TRACKS.FACULTY],
     },
     PHD_VACANCY_BELOW_50: {
       code: 'PHD_VACANCY_BELOW_50',
-      label: 'Ph.D. Vacancy Filled (< 50%)',
+      label: 'Ph.D. Guide Vacancies Filled (< 50%)',
       points: 2,
+      isVacancySlab: true,
       tracks: [TRACKS.FACULTY],
     },
   },
@@ -290,79 +302,87 @@ export const SCORING_LOOKUP = Object.freeze({
   E: {
     AWARD_STATE: {
       code: 'AWARD_STATE',
-      label: 'State Award / Recognition',
+      label: 'State-Level Award / Recognition',
       faculty: 100,
-      tracks: [TRACKS.FACULTY],
+      scholar: 50,
+      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     AWARD_NATIONAL: {
       code: 'AWARD_NATIONAL',
-      label: 'National Award / Recognition',
+      label: 'National-Level Award / Recognition',
       faculty: 150,
-      tracks: [TRACKS.FACULTY],
+      scholar: 75,
+      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     AWARD_INTERNATIONAL: {
       code: 'AWARD_INTERNATIONAL',
       label: 'International Award / Recognition',
       faculty: 200,
-      tracks: [TRACKS.FACULTY],
+      scholar: 100,
+      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     EDITORIAL_REVIEWER: {
       code: 'EDITORIAL_REVIEWER',
-      label: 'Editorial / Reviewer (per journal per annual period)',
+      label: 'Editorial and Reviewer Service (Scopus/WoS journal)',
       faculty: 60,
-      tracks: [TRACKS.FACULTY],
+      scholar: 30,
+      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     INTL_COLLABORATION: {
       code: 'INTL_COLLABORATION',
-      label: 'International Collaboration',
+      label: 'Formal International Collaboration',
       faculty: 50,
-      tracks: [TRACKS.FACULTY],
+      scholar: 20,
+      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
   },
 
   F: {
     MOOC_NPTEL: {
       code: 'MOOC_NPTEL',
-      label: 'MOOC / NPTEL Course Development',
+      label: 'Research-focused MOOC/NPTEL Course (Faculty Only)',
       faculty: 80,
+      scholar: null,
       tracks: [TRACKS.FACULTY],
     },
     RESEARCH_INFRA_20L: {
       code: 'RESEARCH_INFRA_20L',
-      label: 'Research Infrastructure ≥ ₹20L',
+      label: 'Research Infrastructure Setup ≥ ₹20 Lakhs (Faculty Only)',
       faculty: 100,
+      scholar: null,
       tracks: [TRACKS.FACULTY],
     },
     EVENT_ORGANIZED: {
       code: 'EVENT_ORGANIZED',
-      label: 'Event Organized (Seminar / Conference / Workshop)',
+      label: 'Research Event Organized as Coordinator / Convener',
       faculty: 30,
-      tracks: [TRACKS.FACULTY],
+      scholar: 15,
+      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
   },
 
   G: {
     SCHOLAR_TRAVEL_GRANT: {
       code: 'SCHOLAR_TRAVEL_GRANT',
-      label: 'Scholar Travel Grant',
+      label: 'External Travel Grant / Other Funds Secured',
       points: 30,
       tracks: [TRACKS.SCHOLAR],
     },
     NATL_PAPER_PRESENTATION: {
       code: 'NATL_PAPER_PRESENTATION',
-      label: 'National Paper Presentation',
+      label: 'Paper Presentation in National Event',
       points: 10,
       tracks: [TRACKS.SCHOLAR],
     },
     INTL_PAPER_PRESENTATION: {
       code: 'INTL_PAPER_PRESENTATION',
-      label: 'International Paper Presentation',
+      label: 'Paper Presentation in International Event',
       points: 20,
       tracks: [TRACKS.SCHOLAR],
     },
     ACTIVE_PARTICIPATION: {
       code: 'ACTIVE_PARTICIPATION',
-      label: 'Active Participation (once per annual period)',
+      label: 'Active Participation in Research Events of Dept / R&D Cell (once/yr)',
       points: 50,
       tracks: [TRACKS.SCHOLAR],
     },
@@ -374,7 +394,7 @@ export const SCORING_LOOKUP = Object.freeze({
     },
     HIGH_IMPACT_PRESUBMISSION: {
       code: 'HIGH_IMPACT_PRESUBMISSION',
-      label: 'High-Impact Pre-Submission (once; ≥2 Q1/Q2 + ≥2 presentations in 5 yrs)',
+      label: 'High-Impact PhD Pre-Submission within 5 yrs (≥2 Q1/Q2 + ≥2 presentations, once)',
       points: 100,
       tracks: [TRACKS.SCHOLAR],
     },
@@ -400,11 +420,15 @@ export function normalizeTrack(track) {
 }
 
 /**
- * Return ordered category codes valid for the given track.
- * Faculty: ['A', 'B', 'C', 'D', 'E', 'F']
- * Scholar: ['A', 'B', 'C', 'G']
+ * Return ordered category codes valid for the given track (and optional applicationOption).
+ * - If applicationOption === 'incentive_only': ['A']
+ * - Faculty: ['A', 'B', 'C', 'D', 'E', 'F']
+ * - Scholar: ['A', 'B', 'C', 'E', 'F', 'G']
  */
-export function getActiveCategoriesForTrack(track) {
+export function getActiveCategoriesForTrack(track, applicationOption = APPLICATION_OPTIONS.AWARD) {
+  if (applicationOption === APPLICATION_OPTIONS.INCENTIVE_ONLY) {
+    return ['A'];
+  }
   const normalized = normalizeTrack(track);
   return Object.keys(CATEGORIES).filter((code) =>
     CATEGORIES[code].tracks.includes(normalized)
@@ -422,21 +446,46 @@ export function getSubcategoriesForTrack(categoryCode, track) {
 }
 
 /**
+ * Calculate PhD Guide Vacancy Fill Slab (Category D).
+ */
+export function calculatePhdVacancySlab(totalVacancies, filledVacancies) {
+  const total = parseInt(totalVacancies, 10);
+  const filled = parseInt(filledVacancies, 10);
+
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(filled) || filled < 0) {
+    return {
+      totalVacancies: 0,
+      filledVacancies: 0,
+      fillPercent: 0,
+      slabCode: null,
+      label: 'Enter valid total and filled vacancy counts',
+      points: 0,
+    };
+  }
+
+  const cappedFilled = Math.min(filled, total);
+  const fillPercent = roundToTwo((cappedFilled / total) * 100);
+  let slabCode = 'PHD_VACANCY_BELOW_50';
+  if (fillPercent >= 100) {
+    slabCode = 'PHD_VACANCY_100';
+  } else if (fillPercent >= 50) {
+    slabCode = 'PHD_VACANCY_50_TO_99';
+  }
+
+  const spec = SCORING_LOOKUP.D[slabCode];
+  return {
+    totalVacancies: total,
+    filledVacancies: cappedFilled,
+    fillPercent,
+    slabCode,
+    label: spec.label,
+    points: spec.points,
+  };
+}
+
+/**
  * Calculate BOTH the Research Award score and Monetary Incentive (with reasoning)
  * for Q1–Q4 Journal Publications.
- *
- * Rules:
- * - Award Score (Base: Q1=100, Q2=70, Q3=50, Q4=20):
- *   - 1 author: 100%
- *   - 2+ authors: First author & Corresponding author receive 100% each; Co-authors receive 50%.
- * - Monetary Incentive (Base: Q1=₹10,000, Q2=₹7,500, Q3=₹5,000, Q4=₹2,000):
- *   - 1 author: 100% to sole author.
- *   - 2 authors:
- *     - Separate First & Corresponding authors: 50% each.
- *     - Same author is First & Corresponding: 70% to First+Corresponding, 30% to Co-author.
- *   - 3+ authors:
- *     - 70% shared between First author and Corresponding author (70% if same person, 35% each if separate).
- *     - 30% divided equally among all other co-authors (N-1 if same First+Corr, N-2 if separate).
  */
 export function calculateJournalAssessment({
   subcategory,
@@ -466,8 +515,6 @@ export function calculateJournalAssessment({
   }
 
   const n = Math.max(1, parseInt(totalAuthors, 10) || 1);
-
-  // Enforce checkbox logic cleanly
   const hasLeadRole = Boolean(isFirstAuthor || isCorrespondingAuthor);
   const coAuthorOnly = !hasLeadRole && Boolean(isCoAuthor);
 
@@ -485,7 +532,6 @@ export function calculateJournalAssessment({
     };
   }
 
-  // 1) Research Award Score Calculation
   let awardSharePercent = 0;
   let awardPoints = 0;
   let awardReason = '';
@@ -510,7 +556,6 @@ export function calculateJournalAssessment({
     awardReason = `Co-author (${n} authors): 50% of ${basePoints} pts = ${awardPoints} pts`;
   }
 
-  // 2) Monetary Incentive Calculation
   let incentiveSharePercent = 0;
   let incentiveAmount = 0;
   let incentiveReason = '';
@@ -530,14 +575,12 @@ export function calculateJournalAssessment({
       incentiveAmount = roundToTwo(baseIncentive * 0.3);
       incentiveReason = `2 authors (second co-author; First & Corresponding is same person): 30% of ${fmtBase} = ₹${incentiveAmount.toLocaleString('en-IN')}`;
     } else {
-      // Only First OR only Corresponding checked -> two separate lead authors (50%-50%)
       incentiveSharePercent = 50;
       incentiveAmount = roundToTwo(baseIncentive * 0.5);
       const roleLabel = isFirstAuthor ? 'First Author' : 'Corresponding Author';
       incentiveReason = `2 authors (${roleLabel}, separate First & Corresponding): 50% of ${fmtBase} = ₹${incentiveAmount.toLocaleString('en-IN')}`;
     }
   } else {
-    // n >= 3 authors
     if (isFirstAuthor && isCorrespondingAuthor) {
       incentiveSharePercent = 70;
       incentiveAmount = roundToTwo(baseIncentive * 0.7);
@@ -572,10 +615,6 @@ export function calculateJournalAssessment({
   };
 }
 
-/**
- * Extract normalized journal author metadata from an achievement entry.
- * Supports legacy entries that only stored author_role ('P1' / 'P2').
- */
 export function getEntryJournalParams(entry) {
   const meta = entry?.metadata || {};
   const hasExplicit =
@@ -606,9 +645,6 @@ export function getEntryJournalParams(entry) {
   };
 }
 
-/**
- * Calculate Research Award and Monetary Incentive assessment for any single achievement entry.
- */
 export function getEntryAssessment(entry) {
   if (!entry) {
     return {
@@ -639,9 +675,6 @@ export function getEntryAssessment(entry) {
   };
 }
 
-/**
- * Aggregate claimed and verified monetary incentives for Q1–Q4 journal entries.
- */
 export function calculateApplicationIncentives(entries = []) {
   const items = [];
   let claimedTotal = 0;
@@ -671,7 +704,6 @@ export function calculateApplicationIncentives(entries = []) {
       entry.review_status === 'verified' ||
       entry.review_status === 'adjusted'
     ) {
-      // Allow explicit verified_incentive override in metadata if ever set, otherwise calculated
       const override = entry.metadata?.verified_incentive;
       verifiedAmount =
         override !== undefined && override !== null
@@ -710,10 +742,6 @@ export function calculateApplicationIncentives(entries = []) {
   };
 }
 
-/**
- * Annualized Funding Slab Calculator (Category B sanctioned projects).
- * Annualized funding = sanctionedAmount / durationYears
- */
 export function calculateAnnualizedFundingSlab(
   sanctionedAmount,
   durationYears,
@@ -758,20 +786,12 @@ export function calculateAnnualizedFundingSlab(
   };
 }
 
-/**
- * Consultancy Points Calculator (Category C).
- * Formula: FLOOR(amount_received / 5000) * 5
- */
 export function calculateConsultancyPoints(amountReceived) {
   const amount = Number(amountReceived);
   if (!Number.isFinite(amount) || amount <= 0) return 0;
   return Math.floor(amount / 5000) * 5;
 }
 
-/**
- * Compute raw points for a single achievement entry based on category,
- * subcategory code, track, and entry parameters.
- */
 export function calculateEntryPoints({
   category,
   subcategory,
@@ -785,6 +805,9 @@ export function calculateEntryPoints({
   sanctionedAmount,
   durationYears,
   amountReceived,
+  quantity = 1,
+  totalVacancies,
+  filledVacancies,
 }) {
   const normalizedTrack = normalizeTrack(track);
   const cat = String(category || '').toUpperCase();
@@ -794,6 +817,8 @@ export function calculateEntryPoints({
   if (!spec || !spec.tracks.includes(normalizedTrack)) {
     return 0;
   }
+
+  const qty = Math.max(1, parseInt(quantity, 10) || 1);
 
   switch (cat) {
     case 'A': {
@@ -836,10 +861,26 @@ export function calculateEntryPoints({
       if (sub === 'CONSULTANCY') {
         return calculateConsultancyPoints(amountReceived);
       }
+      if (spec.supportsQuantity) {
+        return (spec.points ?? 0) * qty;
+      }
       return spec.points ?? 0;
     }
 
-    case 'D':
+    case 'D': {
+      if (sub === 'PHD_AWARDED') {
+        return (spec.points ?? 0) * qty;
+      }
+      if (
+        spec.isVacancySlab &&
+        totalVacancies !== undefined &&
+        filledVacancies !== undefined
+      ) {
+        return calculatePhdVacancySlab(totalVacancies, filledVacancies).points;
+      }
+      return spec.points ?? 0;
+    }
+
     case 'G':
       return spec.points ?? 0;
 
@@ -854,7 +895,8 @@ export function calculateEntryPoints({
 
 /**
  * Aggregate raw category sums from an array of achievement entries.
- * Enforces: A–C for both; D, E, F for Faculty only; G for Scholar only.
+ * Faculty: A, B, C, D, E, F
+ * Scholar: A, B, C, E, F, G
  */
 export function calculateCategoryTotals(
   entries = [],
@@ -869,8 +911,7 @@ export function calculateCategoryTotals(
     const cat = String(entry.category).toUpperCase();
     if (!(cat in totals)) continue;
 
-    // Enforce track exclusivity: D, E, F are Faculty-only; G is Scholar-only
-    if (['D', 'E', 'F'].includes(cat) && normalizedTrack !== TRACKS.FACULTY) continue;
+    if (cat === 'D' && normalizedTrack !== TRACKS.FACULTY) continue;
     if (cat === 'G' && normalizedTrack !== TRACKS.SCHOLAR) continue;
 
     let pts;
@@ -899,7 +940,7 @@ export function calculateCategoryTotals(
 /**
  * Calculate Research Performance Index (RPI):
  * Faculty: (0.30 * A) + (0.25 * B) + (0.15 * C) + (0.10 * D) + (0.10 * E) + (0.10 * F)
- * Scholar: (0.30 * A) + (0.25 * B) + (0.15 * C) + (0.10 * G)
+ * Scholar: (0.30 * A) + (0.25 * B) + (0.15 * C) + (0.10 * E) + (0.10 * F) + (0.10 * G)
  * Rounded to 2 decimal places.
  */
 export function calculateRPI(categoryTotals = {}, track = TRACKS.FACULTY) {
@@ -911,8 +952,8 @@ export function calculateRPI(categoryTotals = {}, track = TRACKS.FACULTY) {
     B: Number(categoryTotals.B) || 0,
     C: Number(categoryTotals.C) || 0,
     D: isFaculty ? Number(categoryTotals.D) || 0 : 0,
-    E: isFaculty ? Number(categoryTotals.E) || 0 : 0,
-    F: isFaculty ? Number(categoryTotals.F) || 0 : 0,
+    E: Number(categoryTotals.E) || 0,
+    F: Number(categoryTotals.F) || 0,
     G: !isFaculty ? Number(categoryTotals.G) || 0 : 0,
   };
 
@@ -943,9 +984,6 @@ export function calculateRPI(categoryTotals = {}, track = TRACKS.FACULTY) {
   };
 }
 
-/**
- * Convenience helper to compute full RPI breakdown directly from achievement entries.
- */
 export function calculateRPIGrantBreakdown(
   entries = [],
   track = TRACKS.FACULTY,

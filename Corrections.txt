@@ -1,0 +1,68 @@
+Categories A, B, C, D, E, F: applicable to Faculty
+Categories A, B, C, E, F, G: applicable to Research Scholar
+
+In every category Date 
+Date: 1-12-2025 to 30-11-2026 (Disable other dates)
+
+In Faculty login, 2 options:
+I opt for Paper publications incentive only
+I opt for Best Researcher Award
+
+In Research Scholar login, 2 options:
+I opt for Paper publications incentive only
+I opt for Best Research Scholar Award
+
+B. Research Projects & CSR Funding 
+Mega Project Secured: (Above ₹10 lakh/year, Above ₹5 lakh and up to ₹10 lakh/year, ₹1 lakh to ₹5 lakh/year (inclusive), Below ₹1 lakh/year, External Travel/Exchange Grant Secured, Project Submission) - Each project should be under any of these categories. 
+
+For each project, there should be option to choose Principal Investigator (PI) or Co-Principal Investigator (Co-PI)
+Principal Investigator (PI)	Points for Co-PI (score)
+200					100
+100					50
+50					25
+25					12
+40 (PI/Recipient)			N/A
+10					5
+
+
+
+C. Innovation & Knowledge Transfer
+Granted Patent: n
+Proof (upload)
+Filed Patent: n
+Proof (upload)
+Consultancy Revenue: Amount
+Proof (upload)
+Technology Transfer/Product Commercialization: n
+Proof (upload)
+
+
+D. Research Guidance & Capacity
+No of Vacancies
+Vacancies filled
+PhDs awarded (during the period): n
+Name of Scholar
+Date of Defence
+Proof of defence (upload)
+
+E. Influence & Prestige
+Level (State/National/International) -  Faculty Score: 100 / 150 / 200		Research Scholar score: 50 / 75 / 100
+Description: 
+
+Editorial and Reviewer Service (Editor, associate editor, editorial board member or documented completed peer reviewer for a Scopus/WoS journal): Faculty Score: 60	Research Scholar score: 30
+
+Formal International Collaboration (Formal Faculty/Scientist Exchange or Visiting Scientist or Writer-in-Residence programme (duration ≥ 1 month), collaboration in publications): Faculty Score: 50	Research Scholar score: 20
+
+F. Ecosystem Development and Mentorship 
+Research-focused MOOC/NPTEL Course (Successfully developed, launched, and certified a full-semester course on a recognized platform): Faculty Score: 80
+
+Research Infrastructure Setup (Securing/establishing a major research facility or lab valued at Rs. 20 Lakhs or above): Faculty Score: 100
+Research event organized as coordinator or convener (Research workshop, conference, seminar, colloquium or training for internal or external participants): Faculty Score: 30	Research Scholar score: 15
+
+
+G. Scholar-specific achievements
+External Travel Grant/Other Funds Secured: Research Scholar score: 30
+Paper Presentations in National/International Events - Research Scholar score: National 10; international 20
+Active Participation in Research Events of Department/R & D Cell of College: Research Scholar score: 50 once per annual period
+Best Paper Award - Research Scholar score: 40
+High-impact PhD pre-submission within five years, with at least two Q1/Q2 publications and two paper presentations: Research Scholar score: 100 once
