@@ -1,0 +1,316 @@
+import { calculateRPIGrantBreakdown, TRACKS } from './scoring';
+import { isSupabaseConfigured, supabase } from './supabase';
+
+export const DEFAULT_AWARD_SETTINGS = Object.freeze({
+  submissions_open: true,
+  leaderboard_public: false,
+  assessment_start: '2025-12-01',
+  assessment_end: '2026-11-30',
+  min_rpi_dept_faculty: 80,
+  min_rpi_college_faculty: 80,
+  min_rpi_dept_scholar: 40,
+  exclude_previous_college_winners: true,
+  max_files_per_achievement: 4,
+  max_file_size_mb: 8,
+});
+
+export const DEPARTMENTS = [
+  'Botany',
+  'Chemistry',
+  'Commerce',
+  'Computer Science',
+  'Economics',
+  'Electronics',
+  'English',
+  'History',
+  'Malayalam',
+  'Mathematics',
+  'Physics',
+  'Physical Education',
+  'Political Science',
+  'Psychology',
+  'Social Work',
+  'Statistics',
+  'Visual Communication',
+  'Zoology',
+];
+
+function getLocalDraftKey(email) {
+  return `santhome_rpi_draft_${(email || 'anon').trim().toLowerCase()}`;
+}
+
+export function createEmptyApplication(user) {
+  const fullNameFromMeta =
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    '';
+
+  return {
+    id: null,
+    user_id: user?.id || null,
+    applicant_email: (user?.email || '').trim().toLowerCase(),
+    track: TRACKS.FACULTY,
+    status: 'draft',
+    applicant_name: fullNameFromMeta,
+    department: '',
+    phone: '',
+    orcid_scopus_id: '',
+    // Faculty particulars
+    designation: 'Assistant Professor',
+    employee_id: '',
+    is_research_guide: false,
+    previous_college_winner: false,
+    // Scholar particulars
+    scholar_type: 'Full-Time',
+    university_reg_no: '',
+    guide_name: '',
+    admission_year: '',
+    // Submission metadata
+    declaration_accepted: false,
+    submitted_at: null,
+    updated_at: null,
+  };
+}
+
+/**
+ * Fetch dynamic award settings from `award_settings` table.
+ * Falls back cleanly to CONTEXT_SPEC.md defaults when unconfigured or empty.
+ */
+export async function fetchAwardSettings() {
+  if (!supabase || !isSupabaseConfigured) {
+    return { ...DEFAULT_AWARD_SETTINGS };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('award_settings')
+      .select('*')
+      .limit(1)
+      .maybeSingle();
+
+    if (error || !data) {
+      if (error) {
+        console.warn('Could not fetch award_settings, using defaults:', error.message);
+      }
+      return { ...DEFAULT_AWARD_SETTINGS };
+    }
+
+    return {
+      ...DEFAULT_AWARD_SETTINGS,
+      ...data,
+      max_files_per_achievement:
+        Number(data.max_files_per_achievement) || DEFAULT_AWARD_SETTINGS.max_files_per_achievement,
+      max_file_size_mb:
+        Number(data.max_file_size_mb) || DEFAULT_AWARD_SETTINGS.max_file_size_mb,
+    };
+  } catch (err) {
+    console.warn('award_settings fetch exception, using defaults:', err);
+    return { ...DEFAULT_AWARD_SETTINGS };
+  }
+}
+
+/**
+ * Load the current user's draft or submitted application and its achievement entries.
+ */
+export async function loadMyApplication(user) {
+  const empty = createEmptyApplication(user);
+  if (!user?.email) {
+    return { application: empty, entries: [], source: 'memory' };
+  }
+
+  const email = user.email.trim().toLowerCase();
+
+  if (!supabase || !isSupabaseConfigured) {
+    try {
+      const raw = localStorage.getItem(getLocalDraftKey(email));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          application: { ...empty, ...(parsed.application || {}) },
+          entries: Array.isArray(parsed.entries) ? parsed.entries : [],
+          source: 'local',
+        };
+      }
+    } catch {
+      // Ignore corrupted local draft
+    }
+    return { application: empty, entries: [], source: 'local' };
+  }
+
+  const { data: appRow, error: appErr } = await supabase
+    .from('applications')
+    .select('*')
+    .ilike('applicant_email', email)
+    .maybeSingle();
+
+  if (appErr) {
+    throw new Error(`Failed to load application: ${appErr.message}`);
+  }
+
+  if (!appRow) {
+    return { application: empty, entries: [], source: 'supabase' };
+  }
+
+  const { data: achievementRows, error: achErr } = await supabase
+    .from('achievements')
+    .select('*')
+    .eq('application_id', appRow.id)
+    .order('created_at', { ascending: true });
+
+  if (achErr) {
+    throw new Error(`Failed to load achievement entries: ${achErr.message}`);
+  }
+
+  return {
+    application: { ...empty, ...appRow },
+    entries: Array.isArray(achievementRows) ? achievementRows : [],
+    source: 'supabase',
+  };
+}
+
+/**
+ * Persist draft application + achievement entries to Supabase (or localStorage if unconfigured).
+ */
+export async function saveApplicationDraft(user, application, entries, status = 'draft') {
+  const email = (user?.email || application?.applicant_email || '').trim().toLowerCase();
+  const breakdown = calculateRPIGrantBreakdown(entries, application.track);
+  const now = new Date().toISOString();
+
+  const applicationPayload = {
+    user_id: user?.id || application.user_id,
+    applicant_email: email,
+    track: application.track,
+    status,
+    applicant_name: application.applicant_name?.trim() || '',
+    department: application.department || '',
+    phone: application.phone?.trim() || '',
+    orcid_scopus_id: application.orcid_scopus_id?.trim() || '',
+    designation: application.designation || '',
+    employee_id: application.employee_id?.trim() || '',
+    is_research_guide: Boolean(application.is_research_guide),
+    previous_college_winner: Boolean(application.previous_college_winner),
+    scholar_type: application.scholar_type || 'Full-Time',
+    university_reg_no: application.university_reg_no?.trim() || '',
+    guide_name: application.guide_name?.trim() || '',
+    admission_year: application.admission_year?.trim() || '',
+    claimed_category_totals: breakdown.categoryTotals,
+    claimed_rpi: breakdown.rpi,
+    declaration_accepted: Boolean(application.declaration_accepted),
+    submitted_at: status === 'submitted' ? application.submitted_at || now : null,
+    updated_at: now,
+  };
+
+  if (!supabase || !isSupabaseConfigured) {
+    const localState = {
+      application: { ...application, ...applicationPayload, id: application.id || 'local-draft' },
+      entries,
+    };
+    localStorage.setItem(getLocalDraftKey(email), JSON.stringify(localState));
+    return {
+      application: localState.application,
+      entries,
+      source: 'local',
+    };
+  }
+
+  let savedApp;
+  if (application.id) {
+    const { data, error } = await supabase
+      .from('applications')
+      .update(applicationPayload)
+      .eq('id', application.id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(`Draft save failed: ${error.message}`);
+    savedApp = data;
+  } else {
+    const { data, error } = await supabase
+      .from('applications')
+      .upsert(applicationPayload, { onConflict: 'applicant_email' })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(`Draft creation failed: ${error.message}`);
+    savedApp = data;
+  }
+
+  // Sync achievements for this application
+  const { data: existingRows, error: fetchErr } = await supabase
+    .from('achievements')
+    .select('id')
+    .eq('application_id', savedApp.id);
+
+  if (fetchErr) {
+    throw new Error(`Could not sync achievements: ${fetchErr.message}`);
+  }
+
+  const currentIds = new Set(entries.map((e) => e.id).filter(Boolean));
+  const idsToDelete = (existingRows || [])
+    .map((r) => r.id)
+    .filter((id) => !currentIds.has(id));
+
+  if (idsToDelete.length > 0) {
+    const { error: delErr } = await supabase
+      .from('achievements')
+      .delete()
+      .in('id', idsToDelete);
+    if (delErr) throw new Error(`Failed deleting removed entries: ${delErr.message}`);
+  }
+
+  const syncedEntries = [];
+  for (const entry of entries) {
+    const rowPayload = {
+      application_id: savedApp.id,
+      category: entry.category,
+      subcategory: entry.subcategory,
+      title: entry.title,
+      event_date: entry.event_date || null,
+      author_role: entry.author_role || null,
+      project_role: entry.project_role || null,
+      sanctioned_amount:
+        entry.sanctioned_amount !== undefined && entry.sanctioned_amount !== ''
+          ? Number(entry.sanctioned_amount)
+          : null,
+      duration_years:
+        entry.duration_years !== undefined && entry.duration_years !== ''
+          ? Number(entry.duration_years)
+          : null,
+      amount_received:
+        entry.amount_received !== undefined && entry.amount_received !== ''
+          ? Number(entry.amount_received)
+          : null,
+      claimed_points: Number(entry.claimed_points) || 0,
+      metadata: entry.metadata || {},
+      files: entry.files || [],
+      links: entry.links || [],
+      exat_url: entry.exat_url || null,
+      updated_at: now,
+    };
+
+    if (entry.id && !String(entry.id).startsWith('temp-')) {
+      const { data, error } = await supabase
+        .from('achievements')
+        .update(rowPayload)
+        .eq('id', entry.id)
+        .select('*')
+        .single();
+      if (error) throw new Error(`Failed updating entry: ${error.message}`);
+      syncedEntries.push(data);
+    } else {
+      const { data, error } = await supabase
+        .from('achievements')
+        .insert(rowPayload)
+        .select('*')
+        .single();
+      if (error) throw new Error(`Failed saving entry: ${error.message}`);
+      syncedEntries.push(data);
+    }
+  }
+
+  return {
+    application: { ...application, ...savedApp },
+    entries: syncedEntries,
+    source: 'supabase',
+  };
+}
