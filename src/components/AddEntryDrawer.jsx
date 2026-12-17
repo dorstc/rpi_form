@@ -41,6 +41,7 @@ export default function AddEntryDrawer({
   isOpen,
   onClose,
   onSave,
+  onAutoSave,
   category,
   subcategory,
   track,
@@ -77,6 +78,8 @@ export default function AddEntryDrawer({
   const [newLinkLabel, setNewLinkLabel] = useState('');
   const [uploadingFiles, setUploadingFiles] = useState(false);
   const [uploadStatusText, setUploadStatusText] = useState('');
+  const [autoSavedNotice, setAutoSavedNotice] = useState(false);
+  const [draftEntryId, setDraftEntryId] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
@@ -85,6 +88,11 @@ export default function AddEntryDrawer({
     setNewLinkUrl('');
     setNewLinkLabel('');
     setUploadStatusText('');
+    setAutoSavedNotice(false);
+    setDraftEntryId(
+      initialEntry?.id ||
+        `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    );
 
     if (initialEntry) {
       const meta = initialEntry.metadata || {};
@@ -295,6 +303,62 @@ export default function AddEntryDrawer({
     ['ACTIVE_PARTICIPATION', 'HIGH_IMPACT_PRESUBMISSION'].includes(subcategory) &&
     existingEntries.some((e) => e.subcategory === subcategory);
 
+  function buildEntryPayload({
+    nextFiles = files,
+    nextLinks = links,
+    allowFallbackTitle = false,
+  } = {}) {
+    const resolvedTitle =
+      title.trim() ||
+      (allowFallbackTitle
+        ? `${subSpec?.label || subcategory} (Draft)`
+        : '');
+
+    return {
+      id:
+        draftEntryId ||
+        initialEntry?.id ||
+        `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      category,
+      subcategory: effectiveSubcategory,
+      title: resolvedTitle,
+      event_date: eventDate || null,
+      author_role:
+        category === 'A'
+          ? isJournalPaper
+            ? isCoAuthor
+              ? 'P2'
+              : 'P1'
+            : authorRole
+          : null,
+      project_role: category === 'B' ? projectRole : null,
+      sanctioned_amount: isProjectSlab ? Number(sanctionedAmount) : null,
+      duration_years: isProjectSlab ? Number(durationYears) : null,
+      amount_received: isConsultancy ? Number(amountReceived) : null,
+      claimed_points: computedPoints,
+      metadata: {
+        ...(initialEntry?.metadata || {}),
+        detail: detailNote.trim(),
+        annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
+        ...(isJournalPaper
+          ? {
+              total_authors: parsedTotalAuthors,
+              is_first_author: isFirstAuthor,
+              is_corresponding_author: isCorrespondingAuthor,
+              is_co_author: isCoAuthor,
+              first_and_corresponding_same: firstAndCorrespondingSame,
+              claimed_incentive: journalAssessment?.incentiveAmount || 0,
+              award_reason: journalAssessment?.awardReason || '',
+              incentive_reason: journalAssessment?.incentiveReason || '',
+            }
+          : {}),
+      },
+      files: nextFiles,
+      links: nextLinks,
+      exat_url: exatUrl.trim() || null,
+    };
+  }
+
   async function handleFileSelect(e) {
     const selected = Array.from(e.target.files || []);
     e.target.value = '';
@@ -328,8 +392,15 @@ export default function AddEntryDrawer({
         });
         uploadedBatch.push(uploaded);
       }
-      setFiles((prev) => [...prev, ...uploadedBatch]);
+      const nextFiles = [...files, ...uploadedBatch];
+      setFiles(nextFiles);
       setUploadStatusText('');
+      if (onAutoSave) {
+        onAutoSave(
+          buildEntryPayload({ nextFiles, nextLinks: links, allowFallbackTitle: true })
+        );
+        setAutoSavedNotice(true);
+      }
     } catch (err) {
       setErrorMsg(err.message || 'File upload failed.');
       setUploadStatusText('');
@@ -348,23 +419,44 @@ export default function AddEntryDrawer({
       return;
     }
 
-    setLinks((prev) => [
-      ...prev,
+    const nextLinks = [
+      ...links,
       {
         url: trimmed,
         label: newLinkLabel.trim() || trimmed,
       },
-    ]);
+    ];
+    setLinks(nextLinks);
     setNewLinkUrl('');
     setNewLinkLabel('');
+    if (onAutoSave) {
+      onAutoSave(
+        buildEntryPayload({ nextFiles: files, nextLinks, allowFallbackTitle: true })
+      );
+      setAutoSavedNotice(true);
+    }
   }
 
   function handleRemoveFile(index) {
-    setFiles((prev) => prev.filter((_, idx) => idx !== index));
+    const nextFiles = files.filter((_, idx) => idx !== index);
+    setFiles(nextFiles);
+    if (onAutoSave && (nextFiles.length > 0 || links.length > 0)) {
+      onAutoSave(
+        buildEntryPayload({ nextFiles, nextLinks: links, allowFallbackTitle: true })
+      );
+      setAutoSavedNotice(true);
+    }
   }
 
   function handleRemoveLink(index) {
-    setLinks((prev) => prev.filter((_, idx) => idx !== index));
+    const nextLinks = links.filter((_, idx) => idx !== index);
+    setLinks(nextLinks);
+    if (onAutoSave && (files.length > 0 || nextLinks.length > 0)) {
+      onAutoSave(
+        buildEntryPayload({ nextFiles: files, nextLinks, allowFallbackTitle: true })
+      );
+      setAutoSavedNotice(true);
+    }
   }
 
   function handleSubmit(e) {
@@ -411,48 +503,11 @@ export default function AddEntryDrawer({
       return;
     }
 
-    const entryPayload = {
-      id:
-        initialEntry?.id ||
-        `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      category,
-      subcategory: effectiveSubcategory,
-      title: title.trim(),
-      event_date: eventDate || null,
-      author_role:
-        category === 'A'
-          ? isJournalPaper
-            ? isCoAuthor
-              ? 'P2'
-              : 'P1'
-            : authorRole
-          : null,
-      project_role: category === 'B' ? projectRole : null,
-      sanctioned_amount: isProjectSlab ? Number(sanctionedAmount) : null,
-      duration_years: isProjectSlab ? Number(durationYears) : null,
-      amount_received: isConsultancy ? Number(amountReceived) : null,
-      claimed_points: computedPoints,
-      metadata: {
-        ...(initialEntry?.metadata || {}),
-        detail: detailNote.trim(),
-        annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
-        ...(isJournalPaper
-          ? {
-              total_authors: parsedTotalAuthors,
-              is_first_author: isFirstAuthor,
-              is_corresponding_author: isCorrespondingAuthor,
-              is_co_author: isCoAuthor,
-              first_and_corresponding_same: firstAndCorrespondingSame,
-              claimed_incentive: journalAssessment?.incentiveAmount || 0,
-              award_reason: journalAssessment?.awardReason || '',
-              incentive_reason: journalAssessment?.incentiveReason || '',
-            }
-          : {}),
-      },
-      files,
-      links,
-      exat_url: exatUrl.trim() || null,
-    };
+    const entryPayload = buildEntryPayload({
+      nextFiles: files,
+      nextLinks: links,
+      allowFallbackTitle: false,
+    });
 
     onSave(entryPayload);
     onClose();
@@ -886,9 +941,16 @@ export default function AddEntryDrawer({
               <span className="font-medium text-slate-700">
                 Evidence Files (PDF / JPG / PNG · max {maxFileSizeMb} MB)
               </span>
-              <span className="tabular-nums text-slate-500">
-                {files.length} / {maxFiles}
-              </span>
+              <div className="flex items-center gap-2.5">
+                {autoSavedNotice && (
+                  <span className="text-[11px] text-emerald-700">
+                    Evidence auto-saved
+                  </span>
+                )}
+                <span className="tabular-nums text-slate-500">
+                  {files.length} / {maxFiles}
+                </span>
+              </div>
             </div>
 
             {!isDriveUploadConfigured && (

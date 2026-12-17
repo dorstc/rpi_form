@@ -1,4 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 const AuthContext = createContext(null);
@@ -24,6 +31,11 @@ export function getHomeRouteForRole(role) {
   }
 }
 
+function getUserKey(authUser) {
+  if (!authUser?.id && !authUser?.email) return null;
+  return `${authUser.id || ''}:${String(authUser.email || '').trim().toLowerCase()}`;
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [user, setUser] = useState(null);
@@ -31,6 +43,8 @@ export function AuthProvider({ children }) {
   const [assignedDepartment, setAssignedDepartment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [roleError, setRoleError] = useState(null);
+
+  const currentUserKeyRef = useRef(null);
 
   const resolveRoleForUser = useCallback(async (authUser) => {
     if (!authUser?.email) {
@@ -98,11 +112,13 @@ export function AuthProvider({ children }) {
 
       if (!isMounted) return;
 
+      const initialUser = initialSession?.user ?? null;
+      currentUserKeyRef.current = getUserKey(initialUser);
       setSession(initialSession);
-      setUser(initialSession?.user ?? null);
+      setUser(initialUser);
 
-      if (initialSession?.user) {
-        await resolveRoleForUser(initialSession.user);
+      if (initialUser) {
+        await resolveRoleForUser(initialUser);
       }
 
       if (isMounted) {
@@ -119,12 +135,23 @@ export function AuthProvider({ children }) {
     } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
       if (!isMounted) return;
 
-      setSession(nextSession);
-      setUser(nextSession?.user ?? null);
+      const nextUser = nextSession?.user ?? null;
+      const nextKey = getUserKey(nextUser);
 
-      if (nextSession?.user) {
+      // Ignore background TOKEN_REFRESHED / tab-focus SIGNED_IN events for the same user
+      // so active pages and open drawers do not unmount or reset.
+      if (nextKey && nextKey === currentUserKeyRef.current) {
+        setSession(nextSession);
+        return;
+      }
+
+      currentUserKeyRef.current = nextKey;
+      setSession(nextSession);
+      setUser(nextUser);
+
+      if (nextUser) {
         setLoading(true);
-        await resolveRoleForUser(nextSession.user);
+        await resolveRoleForUser(nextUser);
         if (isMounted) setLoading(false);
       } else {
         setRole(null);
@@ -188,6 +215,7 @@ export function AuthProvider({ children }) {
 
   const signOut = useCallback(async () => {
     if (!supabase) return;
+    currentUserKeyRef.current = null;
     await supabase.auth.signOut();
     setSession(null);
     setUser(null);

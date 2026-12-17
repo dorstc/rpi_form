@@ -61,6 +61,11 @@ function formatRuleBadge(category, sub) {
 
 export default function ApplyPage() {
   const { user } = useAuth();
+  const userId = user?.id || '';
+  const userEmail = (user?.email || '').trim().toLowerCase();
+  const sectionStorageKey = userEmail
+    ? `santhome_apply_section_${userEmail}`
+    : 'santhome_apply_section_anon';
 
   const [loadingPage, setLoadingPage] = useState(true);
   const [settings, setSettings] = useState({ ...DEFAULT_AWARD_SETTINGS });
@@ -69,7 +74,13 @@ export default function ApplyPage() {
   const [entries, setEntries] = useState([]);
 
   // Active section in the left rail: 'profile' | 'A'..'G' | 'review'
-  const [activeSection, setActiveSection] = useState('profile');
+  const [activeSection, setActiveSection] = useState(() => {
+    try {
+      return sessionStorage.getItem(sectionStorageKey) || 'profile';
+    } catch {
+      return 'profile';
+    }
+  });
 
   const [drawerState, setDrawerState] = useState({
     isOpen: false,
@@ -91,6 +102,21 @@ export default function ApplyPage() {
   const skipNextAutoSaveRef = useRef(false);
   const autoSaveTimerRef = useRef(null);
   const toastTimerRef = useRef(null);
+  const savingInFlightRef = useRef(false);
+  const queuedSaveRef = useRef(null);
+  const tempIdMapRef = useRef(new Map());
+  const applicationRef = useRef(application);
+  const entriesRef = useRef(entries);
+  applicationRef.current = application;
+  entriesRef.current = entries;
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(sectionStorageKey, activeSection);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [sectionStorageKey, activeSection]);
 
   const isSubmitted =
     application.status === 'submitted' ||
@@ -153,7 +179,7 @@ export default function ApplyPage() {
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
-  }, [user]);
+  }, [userId, userEmail]);
 
   const activeCategories = useMemo(
     () => getActiveCategoriesForTrack(application.track),
@@ -190,6 +216,16 @@ export default function ApplyPage() {
     });
   }, [entries, activeCategories, application.track]);
 
+  const resolveMappedId = useCallback((id) => {
+    let cur = id;
+    while (cur && tempIdMapRef.current.has(cur)) {
+      const next = tempIdMapRef.current.get(cur);
+      if (!next || next === cur) break;
+      cur = next;
+    }
+    return cur;
+  }, []);
+
   const performSaveDraft = useCallback(
     async (appSnapshot, entriesSnapshot) => {
       if (
@@ -200,15 +236,35 @@ export default function ApplyPage() {
         return;
       }
 
+      if (savingInFlightRef.current) {
+        queuedSaveRef.current = { appSnapshot, entriesSnapshot };
+        return;
+      }
+
+      savingInFlightRef.current = true;
       setSaveState({ status: 'saving', message: 'Saving…' });
 
       try {
+        // Resolve any temp-* IDs that have since received DB UUIDs
+        const normalizedEntries = entriesSnapshot.map((item) => ({
+          ...item,
+          id: resolveMappedId(item.id),
+        }));
+
         const result = await saveApplicationDraft(
           user,
           appSnapshot,
-          entriesSnapshot,
+          normalizedEntries,
           'draft'
         );
+
+        // Record temp -> DB UUID mappings so still-open drawers never duplicate rows
+        normalizedEntries.forEach((orig, idx) => {
+          const savedRow = result.entries[idx];
+          if (orig?.id && savedRow?.id && orig.id !== savedRow.id) {
+            tempIdMapRef.current.set(orig.id, savedRow.id);
+          }
+        });
 
         setApplication((prev) => ({
           ...prev,
@@ -217,13 +273,18 @@ export default function ApplyPage() {
         }));
 
         setEntries((prevEntries) => {
-          if (prevEntries.length !== result.entries.length) return prevEntries;
-          const needsIdSync = prevEntries.some(
-            (item, idx) => item.id !== result.entries[idx]?.id
-          );
-          if (needsIdSync) {
+          let changed = false;
+          const next = prevEntries.map((item) => {
+            const mappedId = resolveMappedId(item.id);
+            if (mappedId !== item.id) {
+              changed = true;
+              return { ...item, id: mappedId };
+            }
+            return item;
+          });
+          if (changed) {
             skipNextAutoSaveRef.current = true;
-            return result.entries;
+            return next;
           }
           return prevEntries;
         });
@@ -238,9 +299,23 @@ export default function ApplyPage() {
           status: 'error',
           message: err.message || 'Save failed',
         });
+      } finally {
+        savingInFlightRef.current = false;
+        if (queuedSaveRef.current) {
+          const next = queuedSaveRef.current;
+          queuedSaveRef.current = null;
+          // Ensure latest application.id is carried into queued save
+          performSaveDraft(
+            {
+              ...next.appSnapshot,
+              id: applicationRef.current?.id || next.appSnapshot.id,
+            },
+            next.entriesSnapshot
+          );
+        }
       }
     },
-    [user, showQuietToast]
+    [user, showQuietToast, resolveMappedId]
   );
 
   useEffect(() => {
@@ -273,22 +348,44 @@ export default function ApplyPage() {
     setApplication((prev) => ({ ...prev, [field]: value }));
   }
 
-  function handleSaveEntry(entryPayload) {
+  function upsertEntryAndSaveNow(entryPayload) {
     if (isReadOnly) return;
-    setEntries((prev) => {
-      const idx = prev.findIndex((item) => item.id === entryPayload.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = entryPayload;
-        return next;
-      }
-      return [...prev, entryPayload];
-    });
+    const resolvedId = resolveMappedId(entryPayload.id);
+    const normalizedPayload = { ...entryPayload, id: resolvedId };
+
+    const prevList = entriesRef.current;
+    const idx = prevList.findIndex(
+      (item) => resolveMappedId(item.id) === resolvedId
+    );
+    const nextList =
+      idx >= 0
+        ? prevList.map((item, i) => (i === idx ? normalizedPayload : item))
+        : [...prevList, normalizedPayload];
+
+    skipNextAutoSaveRef.current = true;
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    setEntries(nextList);
+    performSaveDraft(applicationRef.current, nextList);
+  }
+
+  function handleSaveEntry(entryPayload) {
+    upsertEntryAndSaveNow(entryPayload);
+  }
+
+  function handleAutoSaveEvidence(entryPayload) {
+    upsertEntryAndSaveNow(entryPayload);
   }
 
   function handleDeleteEntry(entryId) {
     if (isReadOnly) return;
-    setEntries((prev) => prev.filter((item) => item.id !== entryId));
+    const resolvedId = resolveMappedId(entryId);
+    const nextList = entriesRef.current.filter(
+      (item) => resolveMappedId(item.id) !== resolvedId
+    );
+    skipNextAutoSaveRef.current = true;
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    setEntries(nextList);
+    performSaveDraft(applicationRef.current, nextList);
   }
 
   function validateBeforeSubmit() {
@@ -1252,6 +1349,7 @@ export default function ApplyPage() {
         isOpen={drawerState.isOpen}
         onClose={() => setDrawerState((prev) => ({ ...prev, isOpen: false }))}
         onSave={handleSaveEntry}
+        onAutoSave={handleAutoSaveEvidence}
         category={drawerState.category}
         subcategory={drawerState.subcategory}
         track={application.track}
