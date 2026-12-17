@@ -1,13 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, Loader2, Printer, RefreshCw, X } from 'lucide-react';
+import {
+  Check,
+  Download,
+  Loader2,
+  Printer,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import {
+  approveApplicationRevert,
   deleteUserRole,
   exportMasterCsv,
   fetchAllApplicationsForAdmin,
   fetchUserRoles,
   getVerifiedCatA,
+  rejectApplicationRevert,
   saveAwardSettings,
   sortApplicationsByRpiAndCatA,
   upsertUserRole,
@@ -22,12 +32,13 @@ import {
   renameDepartment,
   toggleDepartmentActive,
 } from '../lib/departments';
-import { TRACKS } from '../lib/scoring';
+import { APPLICATION_OPTIONS, TRACKS } from '../lib/scoring';
 
 const ADMIN_TABS = [
   { id: 'settings', label: 'Award Settings' },
   { id: 'departments', label: 'Departments' },
   { id: 'roles', label: 'Reviewers & Roles' },
+  { id: 'applicants', label: 'Applicants' },
   { id: 'summary', label: 'Master Summary' },
 ];
 
@@ -55,6 +66,13 @@ export default function AdminPage() {
   const [editingDeptId, setEditingDeptId] = useState(null);
   const [editingDeptName, setEditingDeptName] = useState('');
   const [busyDeptId, setBusyDeptId] = useState(null);
+
+  const [applicantSearch, setApplicantSearch] = useState('');
+  const [applicantStatusFilter, setApplicantStatusFilter] = useState('ALL');
+  const [applicantDeptFilter, setApplicantDeptFilter] = useState('ALL');
+  const [applicantTrackFilter, setApplicantTrackFilter] = useState('ALL');
+  const [busyApplicantId, setBusyApplicantId] = useState(null);
+  const [confirmRevertId, setConfirmRevertId] = useState(null);
 
   const [errorMsg, setErrorMsg] = useState('');
   const [toastText, setToastText] = useState('');
@@ -138,6 +156,72 @@ export default function AdminPage() {
     () => departments.filter((d) => d.is_active),
     [departments]
   );
+
+  const pendingRevertCount = useMemo(
+    () =>
+      applications.filter((a) => a.revert_request_status === 'pending').length,
+    [applications]
+  );
+
+  const applicantDeptOptions = useMemo(() => {
+    const set = new Set(departments.map((d) => d.name));
+    applications.forEach((a) => {
+      if (a.department) set.add(a.department);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [departments, applications]);
+
+  const filteredApplicants = useMemo(() => {
+    const q = applicantSearch.trim().toLowerCase();
+    const list = applications.filter((app) => {
+      if (applicantStatusFilter === 'revert_requested') {
+        if (app.revert_request_status !== 'pending') return false;
+      } else if (
+        applicantStatusFilter !== 'ALL' &&
+        app.status !== applicantStatusFilter
+      ) {
+        return false;
+      }
+      if (
+        applicantDeptFilter !== 'ALL' &&
+        (app.department || '').toLowerCase() !== applicantDeptFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      if (applicantTrackFilter !== 'ALL' && app.track !== applicantTrackFilter) {
+        return false;
+      }
+      if (q) {
+        const haystack = [
+          app.applicant_name,
+          app.applicant_email,
+          app.department,
+          app.employee_id,
+          app.university_reg_no,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      const aPend = a.revert_request_status === 'pending' ? 1 : 0;
+      const bPend = b.revert_request_status === 'pending' ? 1 : 0;
+      if (aPend !== bPend) return bPend - aPend;
+      return String(b.updated_at || '').localeCompare(
+        String(a.updated_at || '')
+      );
+    });
+  }, [
+    applications,
+    applicantSearch,
+    applicantStatusFilter,
+    applicantDeptFilter,
+    applicantTrackFilter,
+  ]);
 
   function updateSetting(field, value) {
     setSettings((prev) => ({ ...prev, [field]: value }));
@@ -272,6 +356,56 @@ export default function AdminPage() {
     }
   }
 
+  async function handleAcceptRevert(app) {
+    setErrorMsg('');
+    setBusyApplicantId(app.id);
+    try {
+      const updated = await approveApplicationRevert(app.id, user?.email);
+      setApplications((prev) =>
+        prev.map((item) =>
+          item.id === app.id
+            ? {
+                ...item,
+                ...updated,
+                achievements: (item.achievements || []).map((ach) => ({
+                  ...ach,
+                  review_status: null,
+                  verified_points: null,
+                  review_reason: null,
+                  reviewed_by: null,
+                  reviewed_at: null,
+                })),
+              }
+            : item
+        )
+      );
+      setConfirmRevertId(null);
+      showToast('Application reverted to draft');
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not revert application.');
+    } finally {
+      setBusyApplicantId(null);
+    }
+  }
+
+  async function handleDeclineRevert(app) {
+    setErrorMsg('');
+    setBusyApplicantId(app.id);
+    try {
+      const updated = await rejectApplicationRevert(app.id, user?.email);
+      setApplications((prev) =>
+        prev.map((item) =>
+          item.id === app.id ? { ...item, ...updated } : item
+        )
+      );
+      showToast('Revert request declined');
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not decline revert request.');
+    } finally {
+      setBusyApplicantId(null);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[#FAFAFA]">
       <div className="print:hidden">
@@ -373,6 +507,16 @@ export default function AdminPage() {
                   }`}
                 >
                   {tab.label}
+                  {tab.id === 'applicants' && applications.length > 0 && (
+                    <span className="ml-1.5 tabular-nums text-[11px] font-medium text-slate-400">
+                      ({applications.length})
+                    </span>
+                  )}
+                  {tab.id === 'applicants' && pendingRevertCount > 0 && (
+                    <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 tabular-nums text-[10px] font-semibold text-amber-800">
+                      {pendingRevertCount} revert
+                    </span>
+                  )}
                   {active && (
                     <span className="absolute inset-x-3 bottom-0 h-0.5 bg-navy-800" />
                   )}
@@ -784,7 +928,279 @@ export default function AdminPage() {
           </section>
         )}
 
-        {/* TAB 4 (AND ALWAYS PRINTABLE): MASTER SUMMARY & SIGN-OFF */}
+        {/* TAB 4: APPLICANTS & REVERT REQUESTS */}
+        {activeTab === 'applicants' && (
+          <section className="rounded-lg border border-slate-200 bg-white overflow-hidden print:hidden">
+            <div className="border-b border-slate-200 px-5 py-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Registered Applicants ({filteredApplicants.length})
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    View all applicant submissions and approve or decline edit-revert
+                    requests.
+                  </p>
+                </div>
+
+                {pendingRevertCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setApplicantStatusFilter((prev) =>
+                        prev === 'revert_requested' ? 'ALL' : 'revert_requested'
+                      )
+                    }
+                    className={`rounded-md border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                      applicantStatusFilter === 'revert_requested'
+                        ? 'border-amber-400 bg-amber-100 text-amber-900'
+                        : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    }`}
+                  >
+                    {pendingRevertCount} Revert{' '}
+                    {pendingRevertCount === 1 ? 'Request' : 'Requests'} Pending
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="relative min-w-[220px] flex-1 max-w-xs">
+                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" />
+                  <input
+                    type="text"
+                    value={applicantSearch}
+                    onChange={(e) => setApplicantSearch(e.target.value)}
+                    placeholder="Search name, email, or ID…"
+                    className="w-full rounded-md border border-slate-300 pl-8 pr-3 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                  />
+                </div>
+
+                <select
+                  value={applicantStatusFilter}
+                  onChange={(e) => setApplicantStatusFilter(e.target.value)}
+                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                >
+                  <option value="ALL">All Statuses</option>
+                  <option value="revert_requested">Revert Requested</option>
+                  <option value="draft">Draft</option>
+                  <option value="submitted">Submitted</option>
+                  <option value="completed">Completed</option>
+                </select>
+
+                <select
+                  value={applicantDeptFilter}
+                  onChange={(e) => setApplicantDeptFilter(e.target.value)}
+                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                >
+                  <option value="ALL">All Departments</option>
+                  {applicantDeptOptions.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={applicantTrackFilter}
+                  onChange={(e) => setApplicantTrackFilter(e.target.value)}
+                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                >
+                  <option value="ALL">All Tracks</option>
+                  <option value={TRACKS.FACULTY}>Faculty</option>
+                  <option value={TRACKS.SCHOLAR}>Research Scholar</option>
+                </select>
+              </div>
+            </div>
+
+            {filteredApplicants.length === 0 ? (
+              <p className="px-6 py-10 text-center text-xs text-slate-500">
+                No matching applications found.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="px-5 py-3">Applicant</th>
+                      <th className="px-4 py-3">Department</th>
+                      <th className="px-4 py-3">Track &amp; Option</th>
+                      <th className="px-3 py-3 text-right">Entries</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Updated</th>
+                      <th className="px-5 py-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {filteredApplicants.map((app) => {
+                      const isBusy = busyApplicantId === app.id;
+                      const isPendingRevert =
+                        app.revert_request_status === 'pending';
+                      const canRevert =
+                        app.status === 'submitted' ||
+                        app.status === 'completed' ||
+                        app.status === 'reviewed';
+                      const isIncentiveOnly =
+                        app.application_option ===
+                        APPLICATION_OPTIONS.INCENTIVE_ONLY;
+                      const statusLabel =
+                        app.status === 'completed'
+                          ? 'Completed'
+                          : app.status === 'submitted'
+                          ? 'Submitted'
+                          : 'Draft';
+                      const statusClass =
+                        app.status === 'completed'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : app.status === 'submitted'
+                          ? 'bg-navy-50 text-navy-800'
+                          : 'bg-slate-100 text-slate-600';
+
+                      return (
+                        <tr
+                          key={app.id}
+                          className={
+                            isPendingRevert
+                              ? 'bg-amber-50/40 hover:bg-amber-50/70'
+                              : 'hover:bg-slate-50/70'
+                          }
+                        >
+                          <td className="px-5 py-3 align-top">
+                            <p className="font-medium text-slate-900">
+                              {app.applicant_name || 'Unnamed Applicant'}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {app.applicant_email}
+                            </p>
+                            {(app.employee_id || app.university_reg_no) && (
+                              <p className="text-[11px] text-slate-400">
+                                {app.track === TRACKS.FACULTY
+                                  ? `ID: ${app.employee_id}`
+                                  : `Reg: ${app.university_reg_no}`}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3 align-top text-slate-700">
+                            {app.department || '—'}
+                          </td>
+
+                          <td className="px-4 py-3 align-top">
+                            <p className="capitalize text-slate-800">
+                              {app.track || 'faculty'}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {isIncentiveOnly ? 'Incentive Only' : 'Award'}
+                            </p>
+                          </td>
+
+                          <td className="px-3 py-3 align-top text-right tabular-nums text-slate-700">
+                            {(app.achievements || []).length}
+                          </td>
+
+                          <td className="px-4 py-3 align-top space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded px-2 py-0.5 text-[11px] font-medium ${statusClass}`}
+                              >
+                                {statusLabel}
+                              </span>
+                              {isPendingRevert && (
+                                <span className="rounded bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                                  Revert Requested
+                                </span>
+                              )}
+                            </div>
+                            {isPendingRevert && app.revert_request_reason && (
+                              <p className="max-w-xs text-[11px] text-amber-900">
+                                Reason: {app.revert_request_reason}
+                              </p>
+                            )}
+                            {app.revert_request_status === 'approved' &&
+                              app.status === 'draft' && (
+                                <p className="text-[11px] text-emerald-700">
+                                  Reverted for edits
+                                </p>
+                              )}
+                          </td>
+
+                          <td className="px-4 py-3 align-top tabular-nums text-[11px] text-slate-500">
+                            {app.submitted_at
+                              ? `Submitted ${new Date(
+                                  app.submitted_at
+                                ).toLocaleDateString()}`
+                              : app.updated_at
+                              ? new Date(app.updated_at).toLocaleDateString()
+                              : '—'}
+                          </td>
+
+                          <td className="px-5 py-3 align-top text-right">
+                            {isPendingRevert ? (
+                              <div className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleAcceptRevert(app)}
+                                  className="inline-flex items-center gap-1 rounded bg-navy-800 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-navy-900 disabled:opacity-50 cursor-pointer"
+                                >
+                                  {isBusy && (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  )}
+                                  Accept Revert
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleDeclineRevert(app)}
+                                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                                >
+                                  Decline
+                                </button>
+                              </div>
+                            ) : canRevert ? (
+                              confirmRevertId === app.id ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleAcceptRevert(app)}
+                                    className="rounded bg-navy-800 px-2 py-1 text-[11px] font-medium text-white hover:bg-navy-900 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {isBusy ? 'Reverting…' : 'Confirm'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => setConfirmRevertId(null)}
+                                    className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmRevertId(app.id)}
+                                  className="font-medium text-navy-800 hover:underline disabled:opacity-50 cursor-pointer"
+                                >
+                                  Revert to Draft
+                                </button>
+                              )
+                            ) : (
+                              <span className="text-slate-300">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* TAB 5 (AND ALWAYS PRINTABLE): MASTER SUMMARY & SIGN-OFF */}
         <section
           className={`rounded-lg border border-slate-200 bg-white overflow-hidden ${
             activeTab === 'summary' ? 'block' : 'hidden print:block'

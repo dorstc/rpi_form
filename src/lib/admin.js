@@ -224,6 +224,107 @@ export async function deleteUserRole(email) {
   }
 }
 
+/**
+ * Approve an applicant's revert request (or proactively revert a submitted application)
+ * back to `draft` so the applicant can make edits and re-submit.
+ */
+export async function approveApplicationRevert(applicationId, adminEmail) {
+  if (!supabase || !isSupabaseConfigured) {
+    throw new Error('Supabase is not configured in .env.');
+  }
+  if (!applicationId) {
+    throw new Error('Application ID is required.');
+  }
+
+  const now = new Date().toISOString();
+  const payload = {
+    status: 'draft',
+    submitted_at: null,
+    declaration_accepted: false,
+    revert_request_status: 'approved',
+    revert_reviewed_at: now,
+    revert_reviewed_by: adminEmail ? adminEmail.trim().toLowerCase() : null,
+    reviewed_by: null,
+    reviewed_at: null,
+    verified_category_totals: null,
+    verified_cat_a: null,
+    verified_rpi: null,
+    updated_at: now,
+  };
+
+  let { data, error } = await supabase
+    .from('applications')
+    .update(payload)
+    .eq('id', applicationId)
+    .select('*')
+    .single();
+
+  // Graceful fallback if revert_* columns are not yet present during proactive revert
+  if (error && String(error.message || '').includes('revert_')) {
+    const {
+      revert_request_status: _a,
+      revert_reviewed_at: _b,
+      revert_reviewed_by: _c,
+      ...fallbackPayload
+    } = payload;
+    ({ data, error } = await supabase
+      .from('applications')
+      .update(fallbackPayload)
+      .eq('id', applicationId)
+      .select('*')
+      .single());
+  }
+
+  if (error) {
+    throw new Error(`Failed to revert application to draft: ${error.message}`);
+  }
+
+  // Clear previous item-level review decisions so re-submission enters review cleanly
+  await supabase
+    .from('achievements')
+    .update({
+      review_status: null,
+      verified_points: null,
+      review_reason: null,
+      reviewed_by: null,
+      reviewed_at: null,
+    })
+    .eq('application_id', applicationId);
+
+  return data;
+}
+
+/**
+ * Decline an applicant's revert request while keeping their submission locked.
+ */
+export async function rejectApplicationRevert(applicationId, adminEmail) {
+  if (!supabase || !isSupabaseConfigured) {
+    throw new Error('Supabase is not configured in .env.');
+  }
+  if (!applicationId) {
+    throw new Error('Application ID is required.');
+  }
+
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from('applications')
+    .update({
+      revert_request_status: 'rejected',
+      revert_reviewed_at: now,
+      revert_reviewed_by: adminEmail ? adminEmail.trim().toLowerCase() : null,
+      updated_at: now,
+    })
+    .eq('id', applicationId)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(`Failed to decline revert request: ${error.message}`);
+  }
+
+  return data;
+}
+
 function escapeCsvCell(value) {
   const str = value === null || value === undefined ? '' : String(value);
   if (/[",\r\n]/.test(str)) {

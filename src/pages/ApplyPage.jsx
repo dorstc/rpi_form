@@ -7,6 +7,7 @@ import {
   Lock,
   Paperclip,
   Plus,
+  RefreshCw,
 } from 'lucide-react';
 import AddEntryDrawer from '../components/AddEntryDrawer';
 import Navbar from '../components/Navbar';
@@ -16,6 +17,7 @@ import {
   createEmptyApplication,
   fetchAwardSettings,
   loadMyApplication,
+  requestApplicationRevert,
   saveApplicationDraft,
 } from '../lib/applications';
 import { fetchDepartments } from '../lib/departments';
@@ -66,6 +68,10 @@ export default function ApplyPage() {
   const [pageError, setPageError] = useState('');
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
   const [submittingFinal, setSubmittingFinal] = useState(false);
+  const [revertFormOpen, setRevertFormOpen] = useState(false);
+  const [revertReason, setRevertReason] = useState('');
+  const [requestingRevert, setRequestingRevert] = useState(false);
+  const [refreshingStatus, setRefreshingStatus] = useState(false);
 
   const hasHydratedRef = useRef(false);
   const skipNextAutoSaveRef = useRef(false);
@@ -411,6 +417,58 @@ export default function ApplyPage() {
     }
   }
 
+  async function handleRequestRevert(e) {
+    e.preventDefault();
+    setPageError('');
+    if (!revertReason.trim()) {
+      setPageError('Please briefly explain why you need to revert your submission.');
+      return;
+    }
+
+    setRequestingRevert(true);
+    try {
+      const updatedApp = await requestApplicationRevert(
+        user,
+        application,
+        revertReason
+      );
+      setApplication((prev) => ({ ...prev, ...updatedApp }));
+      setRevertFormOpen(false);
+      setRevertReason('');
+      showQuietToast('Revert request sent to admin');
+    } catch (err) {
+      setPageError(err.message || 'Could not submit revert request.');
+    } finally {
+      setRequestingRevert(false);
+    }
+  }
+
+  async function handleRefreshRevertStatus() {
+    setPageError('');
+    setRefreshingStatus(true);
+    try {
+      const [loadedSettings, loadedApp] = await Promise.all([
+        fetchAwardSettings(),
+        loadMyApplication(user),
+      ]);
+      if (hasHydratedRef.current) {
+        skipNextAutoSaveRef.current = true;
+      }
+      setSettings(loadedSettings);
+      setApplication(loadedApp.application);
+      setEntries(loadedApp.entries);
+      if (loadedApp.application.status === 'draft') {
+        showQuietToast('Unlocked for editing');
+      } else {
+        showQuietToast('Status refreshed');
+      }
+    } catch (err) {
+      setPageError(err.message || 'Could not refresh status.');
+    } finally {
+      setRefreshingStatus(false);
+    }
+  }
+
   if (loadingPage) {
     return (
       <div className="min-h-screen bg-[#FAFAFA]">
@@ -463,6 +521,112 @@ export default function ApplyPage() {
             Submissions are currently closed by the Research Committee. Your draft is
             view-only.
           </p>
+        )}
+
+        {!isSubmitted &&
+          application.revert_request_status === 'approved' && (
+            <div className="mb-6 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+              Your revert request was approved by the administrator. Your application is
+              back in Draft mode — update your entries and submit again when ready.
+            </div>
+          )}
+
+        {isSubmitted && (
+          <div className="mb-6 rounded-lg border border-slate-200 bg-white px-4 py-3.5 text-xs">
+            {application.revert_request_status === 'pending' ? (
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <p className="font-semibold text-amber-900">
+                    Revert Request Pending Administrator Approval
+                  </p>
+                  <p className="text-slate-600">
+                    Your application remains locked until the administrator accepts your
+                    request.
+                    {application.revert_request_reason
+                      ? ` Reason: "${application.revert_request_reason}"`
+                      : ''}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={refreshingStatus}
+                  onClick={handleRefreshRevertStatus}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`h-3.5 w-3.5 ${
+                      refreshingStatus ? 'animate-spin' : ''
+                    }`}
+                  />
+                  Refresh Status
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="font-medium text-slate-800">
+                      Need to modify your submitted application?
+                    </p>
+                    <p className="text-slate-500">
+                      {application.revert_request_status === 'rejected'
+                        ? 'Your previous revert request was declined by the administrator. You may submit a new request below if needed.'
+                        : 'Request an administrator to unlock your submission back to Draft mode so you can edit and re-submit.'}
+                    </p>
+                  </div>
+                  {settings.submissions_open !== false && !revertFormOpen && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPageError('');
+                        setRevertFormOpen(true);
+                      }}
+                      className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-navy-800 hover:border-navy-800 cursor-pointer"
+                    >
+                      Request Revert to Edit
+                    </button>
+                  )}
+                </div>
+
+                {revertFormOpen && settings.submissions_open !== false && (
+                  <form
+                    onSubmit={handleRequestRevert}
+                    className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3"
+                  >
+                    <input
+                      type="text"
+                      value={revertReason}
+                      onChange={(e) => setRevertReason(e.target.value)}
+                      placeholder="Briefly describe what you need to update…"
+                      className="min-w-[240px] flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                      required
+                    />
+                    <button
+                      type="button"
+                      disabled={requestingRevert}
+                      onClick={() => {
+                        setRevertFormOpen(false);
+                        setRevertReason('');
+                      }}
+                      className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={requestingRevert}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-navy-800 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-navy-900 disabled:opacity-60 cursor-pointer"
+                    >
+                      {requestingRevert && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      )}
+                      Send Request
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         {pageError && (

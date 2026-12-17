@@ -45,9 +45,14 @@ export function createEmptyApplication(user) {
     university_reg_no: '',
     guide_name: '',
     admission_year: '',
-    // Submission metadata
+    // Submission & revert metadata
     declaration_accepted: false,
     submitted_at: null,
+    revert_request_status: null,
+    revert_request_reason: null,
+    revert_requested_at: null,
+    revert_reviewed_at: null,
+    revert_reviewed_by: null,
     updated_at: null,
   };
 }
@@ -178,6 +183,15 @@ export async function saveApplicationDraft(user, application, entries, status = 
     claimed_rpi: breakdown.rpi,
     declaration_accepted: Boolean(application.declaration_accepted),
     submitted_at: status === 'submitted' ? application.submitted_at || now : null,
+    ...(status === 'submitted'
+      ? {
+          revert_request_status: null,
+          revert_request_reason: null,
+          revert_requested_at: null,
+          revert_reviewed_at: null,
+          revert_reviewed_by: null,
+        }
+      : {}),
     updated_at: now,
   };
 
@@ -215,15 +229,26 @@ export async function saveApplicationDraft(user, application, entries, status = 
     applicationPayload
   );
 
-  // Graceful fallback if DB hasn't added `application_option` column yet
-  if (
-    appWriteError &&
-    String(appWriteError.message || '').includes('application_option')
-  ) {
-    const { application_option: _omit, ...fallbackPayload } = applicationPayload;
-    ({ data: appWriteData, error: appWriteError } = await writeApplication(
-      fallbackPayload
-    ));
+  // Graceful fallback if DB hasn't added `application_option` or `revert_*` columns yet
+  if (appWriteError) {
+    const msg = String(appWriteError.message || '');
+    const cleaned = { ...applicationPayload };
+    let retried = false;
+    if (msg.includes('application_option')) {
+      delete cleaned.application_option;
+      retried = true;
+    }
+    if (msg.includes('revert_')) {
+      delete cleaned.revert_request_status;
+      delete cleaned.revert_request_reason;
+      delete cleaned.revert_requested_at;
+      delete cleaned.revert_reviewed_at;
+      delete cleaned.revert_reviewed_by;
+      retried = true;
+    }
+    if (retried) {
+      ({ data: appWriteData, error: appWriteError } = await writeApplication(cleaned));
+    }
   }
 
   if (appWriteError) {
@@ -313,4 +338,61 @@ export async function saveApplicationDraft(user, application, entries, status = 
     entries: syncedEntries,
     source: 'supabase',
   };
+}
+
+/**
+ * Submit an applicant's request to revert a locked submission back to draft.
+ * The application remains locked (`submitted` / `completed`) until an admin accepts it.
+ */
+export async function requestApplicationRevert(user, application, reason) {
+  const trimmedReason = String(reason || '').trim();
+  if (!trimmedReason) {
+    throw new Error('Please provide a brief reason for requesting a revert.');
+  }
+
+  const now = new Date().toISOString();
+  const email = (user?.email || application?.applicant_email || '').trim().toLowerCase();
+
+  if (!supabase || !isSupabaseConfigured) {
+    const updatedApp = {
+      ...application,
+      revert_request_status: 'pending',
+      revert_request_reason: trimmedReason,
+      revert_requested_at: now,
+      revert_reviewed_at: null,
+      revert_reviewed_by: null,
+      updated_at: now,
+    };
+    const raw = localStorage.getItem(getLocalDraftKey(email));
+    const parsed = raw ? JSON.parse(raw) : { entries: [] };
+    localStorage.setItem(
+      getLocalDraftKey(email),
+      JSON.stringify({ ...parsed, application: updatedApp })
+    );
+    return updatedApp;
+  }
+
+  if (!application?.id) {
+    throw new Error('Application record not found.');
+  }
+
+  const { data, error } = await supabase
+    .from('applications')
+    .update({
+      revert_request_status: 'pending',
+      revert_request_reason: trimmedReason,
+      revert_requested_at: now,
+      revert_reviewed_at: null,
+      revert_reviewed_by: null,
+      updated_at: now,
+    })
+    .eq('id', application.id)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(`Could not submit revert request: ${error.message}`);
+  }
+
+  return data;
 }
