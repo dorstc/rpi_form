@@ -7,11 +7,9 @@ export default function ProtectedRoute({ allowedRoles, children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[#faf8f4] text-slate-700">
-        <Loader2 className="h-8 w-8 animate-spin text-maroon-800 mb-3" />
-        <p className="text-sm font-medium tracking-wide text-slate-600">
-          Verifying credentials &amp; role access...
-        </p>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAFAFA] text-slate-600">
+        <Loader2 className="h-6 w-6 animate-spin text-navy-800 mb-2.5" />
+        <p className="text-xs font-medium">Verifying access…</p>
       </div>
     );
   }

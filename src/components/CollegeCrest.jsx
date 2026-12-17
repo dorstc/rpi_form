@@ -1,9 +1,9 @@
-export default function CollegeCrest({ className = 'h-11 w-11' }) {
+export default function CollegeCrest({ className = 'h-10 w-10' }) {
   return (
     <img
       src="/santhome_rpi.png"
-      alt="Santhome Research Awards Emblem"
-      className={`${className} rounded-xl object-cover ring-1 ring-gold-400/50`}
+      alt="St. Thomas College (Autonomous) Research Emblem"
+      className={`${className} rounded-md object-cover`}
     />
   );
 }

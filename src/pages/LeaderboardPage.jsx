@@ -1,18 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  AlertCircle,
-  Award,
-  CheckCircle2,
-  EyeOff,
-  Filter,
-  GraduationCap,
-  Loader2,
-  Lock,
-  Medal,
-  RefreshCw,
-  ShieldAlert,
-  Trophy,
-} from 'lucide-react';
+import { Loader2, Lock, RefreshCw } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import { ROLES, useAuth } from '../context/AuthContext';
 import {
@@ -28,52 +15,34 @@ import { fetchDepartments } from '../lib/departments';
 import { TRACKS } from '../lib/scoring';
 
 const TABS = [
-  { id: 'college_faculty', label: 'College Best Faculty', icon: Trophy },
-  { id: 'dept_faculty', label: 'Dept Best Faculty', icon: Award },
-  { id: 'dept_scholar', label: 'Dept Best Scholar', icon: GraduationCap },
+  { id: 'college_faculty', label: 'College Best Faculty' },
+  { id: 'dept_faculty', label: 'Dept Best Faculty' },
+  { id: 'dept_scholar', label: 'Dept Best Scholar' },
 ];
-
-function BenchmarkBadge({ rpi, benchmark }) {
-  const meets = (Number(rpi) || 0) >= (Number(benchmark) || 0);
-  if (meets) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800 ring-1 ring-emerald-200">
-        <CheckCircle2 className="h-3 w-3" />
-        Meets Benchmark (&ge; {benchmark})
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200">
-      <ShieldAlert className="h-3 w-3" />
-      Below Benchmark (&lt; {benchmark})
-    </span>
-  );
-}
 
 function RankedTable({ rows, benchmark, showDepartment = true }) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-slate-500">
-        No verified submissions available for this ranking view yet.
+      <div className="rounded-lg border border-slate-200 bg-white px-6 py-10 text-center text-xs text-slate-500">
+        No verified submissions available for this view.
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-2xs">
-      <table className="w-full border-collapse text-left text-sm">
+    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <table className="w-full border-collapse text-left text-xs">
         <thead>
-          <tr className="border-b border-stone-200 bg-[#faf8f4] text-xs font-bold uppercase tracking-wider text-slate-600">
-            <th className="px-5 py-3.5 w-20">Rank</th>
-            <th className="px-5 py-3.5">Researcher</th>
-            {showDepartment && <th className="px-5 py-3.5">Department</th>}
-            <th className="px-5 py-3.5 text-right">Verified Cat. A</th>
-            <th className="px-5 py-3.5 text-right">Verified RPI</th>
-            <th className="px-5 py-3.5 text-right">Benchmark Status</th>
+          <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <th className="px-4 py-3 w-16">Rank</th>
+            <th className="px-4 py-3">Researcher</th>
+            {showDepartment && <th className="px-4 py-3">Department</th>}
+            <th className="px-4 py-3 text-right">Verified Cat. A</th>
+            <th className="px-4 py-3 text-right">Verified RPI</th>
+            <th className="px-4 py-3 text-right">Benchmark</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-stone-200">
+        <tbody className="divide-y divide-slate-200">
           {rows.map((app, index) => {
             const rank = index + 1;
             const rpi = Number(app.verified_rpi) || 0;
@@ -90,46 +59,30 @@ function RankedTable({ rows, benchmark, showDepartment = true }) {
             return (
               <tr
                 key={app.id}
-                className={`transition hover:bg-stone-50/80 ${
-                  rank === 1 && meets ? 'bg-gold-100/35' : ''
-                }`}
+                className={
+                  rank === 1 && meets ? 'bg-gold-100/40' : 'hover:bg-slate-50/70'
+                }
               >
-                <td className="px-5 py-3.5">
-                  <div className="flex items-center gap-1.5">
-                    {rank === 1 && meets ? (
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-gold-500 text-xs font-bold text-white shadow-2xs">
-                        1
-                      </span>
-                    ) : rank <= 3 ? (
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-maroon-100 text-xs font-bold text-maroon-900">
-                        {rank}
-                      </span>
-                    ) : (
-                      <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-stone-100 text-xs font-semibold text-slate-600">
-                        {rank}
-                      </span>
-                    )}
-                  </div>
+                <td className="px-4 py-3.5 tabular-nums font-semibold text-slate-900">
+                  {rank === 1 && meets ? (
+                    <span className="text-gold-600">#1</span>
+                  ) : (
+                    `#${rank}`
+                  )}
                 </td>
 
-                <td className="px-5 py-3.5">
+                <td className="px-4 py-3.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold text-slate-900">
+                    <span className="font-medium text-slate-900">
                       {app.applicant_name || app.applicant_email}
-                    </p>
-                    {rank === 1 && meets && (
-                      <span className="inline-flex items-center gap-1 rounded bg-gold-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-maroon-950">
-                        <Medal className="h-3 w-3 text-gold-600" />
-                        Top Ranked
-                      </span>
-                    )}
+                    </span>
                     {isTiedOnRpi && (
-                      <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        Tie-broken by Cat. A
+                      <span className="text-[11px] text-slate-500">
+                        (tie-broken by Cat. A)
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="mt-0.5 text-[11px] text-slate-500">
                     {app.track === TRACKS.FACULTY
                       ? app.designation || 'Faculty'
                       : `${app.scholar_type || 'Research'} Scholar`}
@@ -137,21 +90,29 @@ function RankedTable({ rows, benchmark, showDepartment = true }) {
                 </td>
 
                 {showDepartment && (
-                  <td className="px-5 py-3.5 text-xs font-medium text-slate-700">
+                  <td className="px-4 py-3.5 text-slate-700">
                     {app.department || '—'}
                   </td>
                 )}
 
-                <td className="px-5 py-3.5 text-right tabular-nums font-semibold text-slate-700">
+                <td className="px-4 py-3.5 text-right tabular-nums text-slate-700">
                   {catA} pts
                 </td>
 
-                <td className="px-5 py-3.5 text-right tabular-nums text-base font-bold text-maroon-900">
+                <td className="px-4 py-3.5 text-right tabular-nums font-semibold text-navy-800">
                   {rpi.toFixed(2)}
                 </td>
 
-                <td className="px-5 py-3.5 text-right">
-                  <BenchmarkBadge rpi={rpi} benchmark={benchmark} />
+                <td className="px-4 py-3.5 text-right">
+                  {meets ? (
+                    <span className="rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                      Qualifies (&ge; {benchmark})
+                    </span>
+                  ) : (
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                      Below ({benchmark})
+                    </span>
+                  )}
                 </td>
               </tr>
             );
@@ -262,22 +223,17 @@ export default function LeaderboardPage() {
   }, [applications, settings.exclude_previous_college_winners]);
 
   return (
-    <div className="min-h-screen bg-[#faf8f4]">
+    <div className="min-h-screen bg-[#FAFAFA]">
       <Navbar />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-slate-200 pb-5">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-gold-100 px-3 py-1 text-xs font-semibold text-maroon-900">
-              <Trophy className="h-3.5 w-3.5 text-gold-600" />
-              Official Rankings (/leaderboard)
-            </span>
-            <h1 className="mt-2 font-serif text-3xl font-bold text-slate-900">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
               Santhome Research Awards Leaderboard 2025–2026
             </h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Auto-sorted by Verified RPI descending, tie-broken by Verified Category A
-              score.
+            <p className="mt-1 text-xs text-slate-500">
+              Ranked by Verified RPI descending, tie-broken by Verified Category A.
             </p>
           </div>
 
@@ -285,7 +241,7 @@ export default function LeaderboardPage() {
             type="button"
             onClick={loadData}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 self-start rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-stone-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -293,88 +249,75 @@ export default function LeaderboardPage() {
         </div>
 
         {loading ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-stone-200 bg-white py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-maroon-800" />
-            <p className="mt-3 text-sm font-medium text-slate-600">
-              Loading rankings &amp; publication settings...
-            </p>
+          <div className="flex items-center justify-center py-20 text-xs text-slate-500">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin text-navy-800" />
+            Loading rankings…
           </div>
         ) : !canView ? (
-          <div className="rounded-2xl border border-stone-200 bg-white p-12 text-center shadow-2xs">
-            <div className="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-stone-100 text-slate-500">
-              <Lock className="h-6 w-6" />
-            </div>
-            <h2 className="font-serif text-2xl font-bold text-slate-900">
+          <div className="rounded-lg border border-slate-200 bg-white px-6 py-12 text-center">
+            <Lock className="mx-auto mb-3 h-6 w-6 text-slate-400" />
+            <h2 className="text-sm font-semibold text-slate-900">
               Leaderboard Pending Publication
             </h2>
-            <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-              Public rankings are currently hidden (<code className="font-mono text-xs">leaderboard_public = false</code>).
-              Results will appear here once published by the Research Committee. Admins
-              and reviewers can sign in to preview standings.
+            <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
+              Public rankings are currently hidden until published by the Research
+              Committee.
             </p>
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {isPrivileged && !settings.leaderboard_public && (
-              <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
-                <EyeOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                <p>
-                  <strong>Committee Preview Mode:</strong>{' '}
-                  <code className="font-mono">leaderboard_public</code> is currently{' '}
-                  <strong>OFF</strong>. Only admins and reviewers can view these rankings
-                  until enabled in <code className="font-mono">/admin</code>.
-                </p>
-              </div>
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+                Preview mode: <code className="font-mono">leaderboard_public</code> is
+                currently off for public visitors.
+              </p>
             )}
 
             {!configured && (
-              <div className="flex items-start gap-2.5 rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                <p>
-                  Supabase placeholders are active in <code className="font-mono">.env</code>.
-                  Connect your Supabase project to display verified rankings.
-                </p>
-              </div>
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
+                Supabase placeholders active in <code className="font-mono">.env</code>.
+              </p>
             )}
 
             {errorMsg && (
-              <div className="flex items-start gap-2.5 rounded-2xl border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-900">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
-                <p>{errorMsg}</p>
-              </div>
+              <p className="rounded-md border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-800">
+                {errorMsg}
+              </p>
             )}
 
-            {/* Tabs & Department Filter Bar */}
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-              <div className="flex flex-wrap gap-2">
+            {/* Tabs & Department Filter */}
+            <div className="flex flex-col justify-between gap-3 border-b border-slate-200 sm:flex-row sm:items-center">
+              <div className="flex gap-1" role="tablist">
                 {TABS.map((tab) => {
-                  const Icon = tab.icon;
                   const active = activeTab === tab.id;
                   return (
                     <button
                       key={tab.id}
                       type="button"
+                      role="tab"
+                      aria-selected={active}
                       onClick={() => setActiveTab(tab.id)}
-                      className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
+                      className={`relative px-3.5 py-2.5 text-xs font-semibold transition cursor-pointer ${
                         active
-                          ? 'bg-maroon-800 text-white shadow-xs'
-                          : 'border border-stone-200 bg-white text-slate-700 hover:bg-stone-50'
+                          ? 'text-navy-800'
+                          : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
-                      <Icon className="h-4 w-4" />
                       {tab.label}
+                      {active && (
+                        <span className="absolute inset-x-3 bottom-0 h-0.5 bg-navy-800" />
+                      )}
                     </button>
                   );
                 })}
               </div>
 
               {(activeTab === 'dept_faculty' || activeTab === 'dept_scholar') && (
-                <div className="flex items-center gap-2">
-                  <Filter className="h-4 w-4 text-slate-500" />
+                <div className="pb-2 sm:pb-1">
                   <select
                     value={selectedDepartment}
                     onChange={(e) => setSelectedDepartment(e.target.value)}
-                    className="rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 focus:border-maroon-800 focus:outline-none"
+                    className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-navy-800 focus:outline-none"
                   >
                     <option value="ALL">All Departments</option>
                     {departmentOptions.map((dept) => (
@@ -387,20 +330,19 @@ export default function LeaderboardPage() {
               )}
             </div>
 
-            {/* Tab 1: College Best Faculty */}
             {activeTab === 'college_faculty' && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3 text-xs text-slate-600">
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                   <span>
-                    College Benchmark:{' '}
-                    <strong className="tabular-nums text-slate-900">
+                    Benchmark:{' '}
+                    <strong className="tabular-nums text-slate-700">
                       {settings.min_rpi_college_faculty} RPI
                     </strong>
                   </span>
                   <span>
                     {settings.exclude_previous_college_winners
-                      ? `Previous college-level winners excluded (${excludedWinnersCount} hidden)`
-                      : 'Previous college-level winners included'}
+                      ? `Previous college winners excluded (${excludedWinnersCount} hidden)`
+                      : 'Previous college winners included'}
                   </span>
                 </div>
 
@@ -412,14 +354,12 @@ export default function LeaderboardPage() {
               </div>
             )}
 
-            {/* Tab 2 & 3: Dept Best Faculty / Dept Best Scholar */}
             {(activeTab === 'dept_faculty' || activeTab === 'dept_scholar') && (
               <div className="space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-4 py-3 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                   <span>
-                    Department Benchmark (
-                    {activeTab === 'dept_faculty' ? 'Faculty' : 'Scholar'}):{' '}
-                    <strong className="tabular-nums text-slate-900">
+                    Department benchmark:{' '}
+                    <strong className="tabular-nums text-slate-700">
                       {activeTab === 'dept_faculty'
                         ? settings.min_rpi_dept_faculty
                         : settings.min_rpi_dept_scholar}{' '}
@@ -427,25 +367,25 @@ export default function LeaderboardPage() {
                     </strong>
                   </span>
                   <span>
-                    Showing {deptGroupedRows.length}{' '}
+                    {deptGroupedRows.length}{' '}
                     {deptGroupedRows.length === 1 ? 'department' : 'departments'}
                   </span>
                 </div>
 
                 {deptGroupedRows.length === 0 ? (
-                  <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-slate-500">
+                  <div className="rounded-lg border border-slate-200 bg-white px-6 py-10 text-center text-xs text-slate-500">
                     No verified{' '}
                     {activeTab === 'dept_faculty' ? 'faculty' : 'scholar'}{' '}
-                    submissions found for the selected department filter.
+                    submissions for this filter.
                   </div>
                 ) : (
                   deptGroupedRows.map((group) => (
-                    <div key={group.department} className="space-y-2.5">
-                      <div className="flex items-center justify-between px-1">
-                        <h2 className="font-serif text-xl font-bold text-maroon-950">
+                    <div key={group.department} className="space-y-2">
+                      <div className="flex items-baseline justify-between">
+                        <h2 className="text-sm font-semibold text-slate-900">
                           Department of {group.department}
                         </h2>
-                        <span className="text-xs font-semibold text-slate-500">
+                        <span className="tabular-nums text-[11px] text-slate-500">
                           {group.rows.length} ranked
                         </span>
                       </div>
