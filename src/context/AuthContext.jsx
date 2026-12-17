@@ -140,18 +140,15 @@ export function AuthProvider({ children }) {
     };
   }, [resolveRoleForUser]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const resetPasswordForEmail = useCallback(async (email) => {
     if (!supabase || !isSupabaseConfigured) {
       throw new Error(
         'Supabase environment variables are still placeholders. Update .env with your VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
       );
     }
 
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/`,
-      },
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/reset-password`,
     });
 
     if (error) throw error;
@@ -207,9 +204,9 @@ export function AuthProvider({ children }) {
     roleError,
     isAuthenticated: Boolean(user),
     homeRoute: getHomeRouteForRole(role),
-    signInWithGoogle,
     signInWithPassword,
     signUpWithPassword,
+    resetPasswordForEmail,
     signOut,
     refreshRole: () => resolveRoleForUser(user),
   };

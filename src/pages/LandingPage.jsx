@@ -6,8 +6,9 @@ import {
   Award,
   BookOpen,
   Calendar,
-  ChevronDown,
-  ChevronUp,
+  CheckCircle2,
+  Eye,
+  EyeOff,
   GraduationCap,
   Loader2,
   Lock,
@@ -20,27 +21,23 @@ import { getHomeRouteForRole, useAuth } from '../context/AuthContext';
 import { CATEGORIES, TRACKS } from '../lib/scoring';
 import { isSupabaseConfigured } from '../lib/supabase';
 
-function GoogleMark() {
-  return (
-    <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-      />
-    </svg>
-  );
+function formatAuthError(err) {
+  const msg = String(err?.message || '').trim();
+  const lower = msg.toLowerCase();
+
+  if (lower.includes('invalid login credentials')) {
+    return 'Invalid email or password. Please check your credentials and try again.';
+  }
+  if (lower.includes('user already registered') || lower.includes('already exists')) {
+    return 'An account with this email already exists. Please switch to Sign In.';
+  }
+  if (lower.includes('at least 6 characters') || lower.includes('password should be')) {
+    return 'Password must be at least 6 characters.';
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Please confirm your email address via the verification link in your inbox.';
+  }
+  return msg || 'Authentication failed. Please check your details and try again.';
 }
 
 export default function LandingPage() {
@@ -49,17 +46,17 @@ export default function LandingPage() {
     isAuthenticated,
     role,
     loading,
-    signInWithGoogle,
     signInWithPassword,
     signUpWithPassword,
+    resetPasswordForEmail,
   } = useAuth();
 
-  const [showEmailForm, setShowEmailForm] = useState(false);
-  const [isSignUpMode, setIsSignUpMode] = useState(false);
+  const [authTab, setAuthTab] = useState('signin'); // 'signin' | 'signup'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
 
@@ -69,46 +66,82 @@ export default function LandingPage() {
     }
   }, [isAuthenticated, loading, role, navigate]);
 
-  async function handleGoogleLogin() {
+  function switchTab(nextTab) {
+    setAuthTab(nextTab);
     setErrorMsg('');
     setInfoMsg('');
-    setGoogleLoading(true);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setErrorMsg(err.message || 'Unable to initiate Google Sign-In.');
-      setGoogleLoading(false);
-    }
   }
 
-  async function handleEmailSubmit(e) {
+  async function handleAuthSubmit(e) {
     e.preventDefault();
     setErrorMsg('');
     setInfoMsg('');
 
-    if (!email.trim() || !password) {
-      setErrorMsg('Please enter both email and password.');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/\S+@\S+\.\S+/.test(trimmedEmail)) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+
+    if (!password) {
+      setErrorMsg('Please enter your password.');
+      return;
+    }
+
+    if (password.length < 6) {
+      setErrorMsg('Password must be at least 6 characters.');
       return;
     }
 
     setSubmitting(true);
     try {
-      if (isSignUpMode) {
-        const res = await signUpWithPassword(email, password);
-        if (res?.session) {
-          // Auth listener will resolve role & redirect
-        } else {
-          setInfoMsg(
-            'Account created. Please check your inbox to confirm your email before signing in.'
+      if (authTab === 'signup') {
+        const res = await signUpWithPassword(trimmedEmail, password);
+        if (res?.user?.identities && res.user.identities.length === 0) {
+          setErrorMsg(
+            'An account with this email already exists. Please switch to Sign In.'
           );
+          return;
         }
+        if (res?.session) {
+          // Auto-signed in when email confirmation is disabled; role routing effect will redirect.
+          return;
+        }
+        setInfoMsg(
+          'Account created! Please check your inbox to confirm your email before signing in.'
+        );
       } else {
-        await signInWithPassword(email, password);
+        await signInWithPassword(trimmedEmail, password);
       }
     } catch (err) {
-      setErrorMsg(err.message || 'Authentication failed. Please check your credentials.');
+      setErrorMsg(formatAuthError(err));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleForgotPassword() {
+    setErrorMsg('');
+    setInfoMsg('');
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/\S+@\S+\.\S+/.test(trimmedEmail)) {
+      setErrorMsg(
+        'Enter your registered email address above first, then click "Forgot password?".'
+      );
+      return;
+    }
+
+    setSendingReset(true);
+    try {
+      await resetPasswordForEmail(trimmedEmail);
+      setInfoMsg(
+        `Password reset link sent to ${trimmedEmail}. Check your inbox to reset your password.`
+      );
+    } catch (err) {
+      setErrorMsg(formatAuthError(err));
+    } finally {
+      setSendingReset(false);
     }
   }
 
@@ -272,20 +305,52 @@ export default function LandingPage() {
           {/* Right Column: Sign-In & Quick Actions Card */}
           <div className="lg:col-span-5">
             <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-              <div className="mb-6 flex items-start justify-between gap-4">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gold-600">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Portal Access
-                  </span>
-                  <h3 className="mt-1 font-serif text-2xl font-bold text-slate-900">
-                    Sign In to Continue
-                  </h3>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Admins, reviewers, and applicants are automatically routed after
-                    sign-in.
-                  </p>
-                </div>
+              <div className="mb-5">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-gold-600">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Portal Access
+                </span>
+                <h3 className="mt-1 font-serif text-2xl font-bold text-slate-900">
+                  {authTab === 'signin' ? 'Sign In to Continue' : 'Create Your Account'}
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Admins, reviewers, and applicants are automatically routed after
+                  sign-in.
+                </p>
+              </div>
+
+              {/* Sign In / Create Account Tabs */}
+              <div
+                className="mb-5 grid grid-cols-2 rounded-xl border border-stone-200 bg-[#faf8f4] p-1"
+                role="tablist"
+                aria-label="Authentication mode"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authTab === 'signin'}
+                  onClick={() => switchTab('signin')}
+                  className={`rounded-lg py-2 text-xs font-bold transition cursor-pointer ${
+                    authTab === 'signin'
+                      ? 'bg-maroon-800 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={authTab === 'signup'}
+                  onClick={() => switchTab('signup')}
+                  className={`rounded-lg py-2 text-xs font-bold transition cursor-pointer ${
+                    authTab === 'signup'
+                      ? 'bg-maroon-800 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Create Account
+                </button>
               </div>
 
               {!isSupabaseConfigured && (
@@ -303,126 +368,106 @@ export default function LandingPage() {
               )}
 
               {errorMsg && (
-                <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900">
+                <div
+                  role="alert"
+                  className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-rose-900"
+                >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
                   <p>{errorMsg}</p>
                 </div>
               )}
 
               {infoMsg && (
-                <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
-                  {infoMsg}
+                <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+                  <p>{infoMsg}</p>
                 </div>
               )}
 
-              {/* One-Click Google Sign-In */}
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={googleLoading || submitting}
-                className="flex w-full items-center justify-center gap-3 rounded-xl border border-stone-300 bg-white px-4 py-3.5 text-sm font-semibold text-slate-800 shadow-xs transition hover:border-maroon-800/40 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-              >
-                {googleLoading ? (
-                  <Loader2 className="h-5 w-5 animate-spin text-maroon-800" />
-                ) : (
-                  <GoogleMark />
-                )}
-                <span>
-                  {googleLoading ? 'Redirecting to Google...' : 'Sign in with Google'}
-                </span>
-              </button>
-
-              {/* Divider + Collapsible Email/Password Fallback */}
-              <div className="my-5 flex items-center gap-3">
-                <div className="h-px flex-1 bg-stone-200" />
-                <button
-                  type="button"
-                  onClick={() => setShowEmailForm((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 transition hover:text-maroon-800 cursor-pointer"
-                >
-                  <span>Email &amp; Password fallback</span>
-                  {showEmailForm ? (
-                    <ChevronUp className="h-3.5 w-3.5" />
-                  ) : (
-                    <ChevronDown className="h-3.5 w-3.5" />
-                  )}
-                </button>
-                <div className="h-px flex-1 bg-stone-200" />
-              </div>
-
-              {showEmailForm && (
-                <form onSubmit={handleEmailSubmit} className="mb-6 space-y-3.5">
-                  <div>
-                    <label
-                      htmlFor="login-email"
-                      className="mb-1 block text-xs font-semibold text-slate-700"
-                    >
-                      Institutional or Registered Email
-                    </label>
-                    <div className="relative">
-                      <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <input
-                        id="login-email"
-                        type="email"
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="name@stthomas.ac.in"
-                        className="w-full rounded-xl border border-stone-300 bg-stone-50/50 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-maroon-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-maroon-800/15"
-                        required
-                      />
-                    </div>
+              <form onSubmit={handleAuthSubmit} noValidate className="mb-6 space-y-4">
+                <div>
+                  <label
+                    htmlFor="login-email"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Email address
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="login-email"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@stthomas.ac.in"
+                      className="w-full rounded-xl border border-stone-300 bg-stone-50/50 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-maroon-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-maroon-800/15"
+                      required
+                    />
                   </div>
+                </div>
 
-                  <div>
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
                     <label
                       htmlFor="login-password"
-                      className="mb-1 block text-xs font-semibold text-slate-700"
+                      className="block text-xs font-semibold text-slate-700"
                     >
                       Password
                     </label>
-                    <div className="relative">
-                      <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <input
-                        id="login-password"
-                        type="password"
-                        autoComplete={isSignUpMode ? 'new-password' : 'current-password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full rounded-xl border border-stone-300 bg-stone-50/50 py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-maroon-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-maroon-800/15"
-                        required
-                      />
-                    </div>
+                    {authTab === 'signin' && (
+                      <button
+                        type="button"
+                        disabled={sendingReset || submitting}
+                        onClick={handleForgotPassword}
+                        className="text-xs font-semibold text-maroon-800 transition hover:underline disabled:opacity-60 cursor-pointer"
+                      >
+                        {sendingReset ? 'Sending reset link...' : 'Forgot password?'}
+                      </button>
+                    )}
                   </div>
-
-                  <button
-                    type="submit"
-                    disabled={submitting || googleLoading}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-maroon-800 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-maroon-900 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
-                  >
-                    {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-                    <span>
-                      {isSignUpMode ? 'Create Account' : 'Sign In with Email'}
-                    </span>
-                  </button>
-
-                  <p className="text-center text-xs text-slate-500">
-                    {isSignUpMode ? 'Already registered?' : 'Need an email login?'}{' '}
+                  <div className="relative">
+                    <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      id="login-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete={
+                        authTab === 'signup' ? 'new-password' : 'current-password'
+                      }
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder={
+                        authTab === 'signup' ? 'Minimum 6 characters' : '••••••••'
+                      }
+                      className="w-full rounded-xl border border-stone-300 bg-stone-50/50 py-2.5 pl-9 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-maroon-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-maroon-800/15"
+                      required
+                    />
                     <button
                       type="button"
-                      onClick={() => {
-                        setIsSignUpMode((prev) => !prev);
-                        setErrorMsg('');
-                        setInfoMsg('');
-                      }}
-                      className="font-semibold text-maroon-800 hover:underline cursor-pointer"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 transition hover:text-slate-700 cursor-pointer"
                     >
-                      {isSignUpMode ? 'Sign in instead' : 'Register with email'}
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
                     </button>
-                  </p>
-                </form>
-              )}
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submitting || sendingReset}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-maroon-800 px-4 py-3 text-sm font-semibold text-white shadow-xs transition hover:bg-maroon-900 disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                >
+                  {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>
+                    {authTab === 'signup' ? 'Create Account' : 'Sign In'}
+                  </span>
+                </button>
+              </form>
 
               {/* View Leaderboard Button */}
               <div className="border-t border-stone-200 pt-5">
