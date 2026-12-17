@@ -894,10 +894,26 @@ export default function ReviewPage() {
 
                                       <p className="text-[11px] text-slate-500">
                                         {[
-                                          entry.event_date,
+                                          Array.isArray(entry.metadata?.phd_scholars) &&
+                                          entry.metadata.phd_scholars.length > 0
+                                            ? entry.metadata.phd_scholars
+                                                .map(
+                                                  (s, i) =>
+                                                    `Ph.D. #${i + 1}: ${
+                                                      s.scholar_name || 'Unnamed'
+                                                    }${
+                                                      s.defence_date
+                                                        ? ` (${s.defence_date})`
+                                                        : ''
+                                                    }`
+                                                )
+                                                .join(' · ')
+                                            : entry.event_date,
+                                          !entry.metadata?.phd_scholars?.length &&
                                           entry.metadata?.quantity > 1
                                             ? `n = ${entry.metadata.quantity}`
                                             : null,
+                                          !entry.metadata?.phd_scholars?.length &&
                                           entry.metadata?.scholar_name
                                             ? `Scholar: ${entry.metadata.scholar_name}`
                                             : null,
@@ -1143,8 +1159,10 @@ export default function ReviewPage() {
                             }`}
                           >
                             <Paperclip className="h-3 w-3" />
-                            <span className="max-w-[130px] truncate">
-                              {file.name || `File ${idx + 1}`}
+                            <span className="max-w-[160px] truncate">
+                              {file.scholarLabel
+                                ? `${file.scholarLabel}: ${file.name || `File ${idx + 1}`}`
+                                : file.name || `File ${idx + 1}`}
                             </span>
                           </button>
                         ))}

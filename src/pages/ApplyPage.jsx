@@ -1159,39 +1159,53 @@ export default function ApplyPage() {
                                       {entry.title}
                                     </p>
                                     <p className="text-[11px] text-slate-500">
-                                      {[
-                                        entry.event_date,
-                                        entry.metadata?.quantity > 1
-                                          ? `n = ${entry.metadata.quantity}`
-                                          : null,
-                                        entry.metadata?.scholar_name
-                                          ? `Scholar: ${entry.metadata.scholar_name}`
-                                          : null,
-                                        entry.metadata?.fill_percent !== undefined
-                                          ? `${entry.metadata.total_vacancies ?? ''}/${
-                                              entry.metadata.filled_vacancies ?? ''
-                                            } (${entry.metadata.fill_percent}% filled)`
-                                          : null,
-                                        entry.metadata?.total_authors
-                                          ? `${entry.metadata.total_authors} author(s)`
-                                          : entry.author_role,
-                                        entry.project_role,
-                                        entry.sanctioned_amount
-                                          ? `₹${Number(
-                                              entry.sanctioned_amount
-                                            ).toLocaleString('en-IN')} / ${
-                                              entry.duration_years
-                                            } yr`
-                                          : null,
-                                        entry.amount_received
-                                          ? `₹${Number(
-                                              entry.amount_received
-                                            ).toLocaleString('en-IN')}`
-                                          : null,
-                                        entry.metadata?.detail,
-                                      ]
-                                        .filter(Boolean)
-                                        .join(' · ')}
+                                      {Array.isArray(entry.metadata?.phd_scholars) &&
+                                      entry.metadata.phd_scholars.length > 0
+                                        ? entry.metadata.phd_scholars
+                                            .map(
+                                              (s, i) =>
+                                                `Ph.D. #${i + 1}: ${
+                                                  s.scholar_name || 'Unnamed'
+                                                }${
+                                                  s.defence_date
+                                                    ? ` (${s.defence_date})`
+                                                    : ''
+                                                }`
+                                            )
+                                            .join(' · ')
+                                        : [
+                                            entry.event_date,
+                                            entry.metadata?.quantity > 1
+                                              ? `n = ${entry.metadata.quantity}`
+                                              : null,
+                                            entry.metadata?.scholar_name
+                                              ? `Scholar: ${entry.metadata.scholar_name}`
+                                              : null,
+                                            entry.metadata?.fill_percent !== undefined
+                                              ? `${entry.metadata.total_vacancies ?? ''}/${
+                                                  entry.metadata.filled_vacancies ?? ''
+                                                } (${entry.metadata.fill_percent}% filled)`
+                                              : null,
+                                            entry.metadata?.total_authors
+                                              ? `${entry.metadata.total_authors} author(s)`
+                                              : entry.author_role,
+                                            entry.project_role,
+                                            entry.sanctioned_amount
+                                              ? `₹${Number(
+                                                  entry.sanctioned_amount
+                                                ).toLocaleString('en-IN')} / ${
+                                                  entry.duration_years
+                                                } yr`
+                                              : null,
+                                            entry.amount_received
+                                              ? `₹${Number(
+                                                  entry.amount_received
+                                                ).toLocaleString('en-IN')}`
+                                              : null,
+                                            entry.metadata?.detail,
+                                          ]
+                                            .filter(Boolean)
+                                            .join(' · ')}
                                     </p>
 
                                     <div className="flex flex-wrap items-center gap-3 text-[11px]">

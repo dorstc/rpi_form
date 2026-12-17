@@ -51,6 +51,18 @@ function isValidHttpUrl(value) {
   }
 }
 
+function createEmptyPhdScholar() {
+  return {
+    scholar_name: '',
+    defence_date: '',
+    files: [],
+    links: [],
+    newLinkUrl: '',
+    newLinkLabel: '',
+    exat_url: '',
+  };
+}
+
 export default function AddEntryDrawer({
   isOpen,
   onClose,
@@ -92,7 +104,8 @@ export default function AddEntryDrawer({
   const [durationYears, setDurationYears] = useState('1');
   const [amountReceived, setAmountReceived] = useState('');
   const [quantity, setQuantity] = useState('1');
-  const [scholarName, setScholarName] = useState('');
+  const [phdScholars, setPhdScholars] = useState([createEmptyPhdScholar()]);
+  const [uploadingScholarIdx, setUploadingScholarIdx] = useState(null);
   const [totalVacancies, setTotalVacancies] = useState('');
   const [filledVacancies, setFilledVacancies] = useState('');
   const [detailNote, setDetailNote] = useState('');
@@ -166,7 +179,43 @@ export default function AddEntryDrawer({
           : ''
       );
       setQuantity(String(meta.quantity || 1));
-      setScholarName(meta.scholar_name || '');
+      if (Array.isArray(meta.phd_scholars) && meta.phd_scholars.length > 0) {
+        setPhdScholars(
+          meta.phd_scholars.map((item) => ({
+            scholar_name: item.scholar_name || '',
+            defence_date: item.defence_date || '',
+            files: Array.isArray(item.files) ? item.files : [],
+            links: Array.isArray(item.links) ? item.links : [],
+            newLinkUrl: '',
+            newLinkLabel: '',
+            exat_url: item.exat_url || '',
+          }))
+        );
+        setQuantity(String(meta.phd_scholars.length));
+      } else if (category === 'D' && subcategory === 'PHD_AWARDED') {
+        const count = Math.max(1, parseInt(meta.quantity, 10) || 1);
+        const restored = Array.from({ length: count }, (_, idx) =>
+          idx === 0
+            ? {
+                scholar_name: meta.scholar_name || '',
+                defence_date: initialEntry.event_date || meta.defence_date || '',
+                files: Array.isArray(initialEntry.files)
+                  ? initialEntry.files
+                  : [],
+                links: Array.isArray(initialEntry.links)
+                  ? initialEntry.links
+                  : [],
+                newLinkUrl: '',
+                newLinkLabel: '',
+                exat_url: initialEntry.exat_url || '',
+              }
+            : createEmptyPhdScholar()
+        );
+        setPhdScholars(restored);
+        setQuantity(String(count));
+      } else {
+        setPhdScholars([createEmptyPhdScholar()]);
+      }
       setTotalVacancies(
         meta.total_vacancies !== undefined ? String(meta.total_vacancies) : ''
       );
@@ -191,7 +240,8 @@ export default function AddEntryDrawer({
       setDurationYears('1');
       setAmountReceived('');
       setQuantity('1');
-      setScholarName('');
+      setPhdScholars([createEmptyPhdScholar()]);
+      setUploadingScholarIdx(null);
       setTotalVacancies('');
       setFilledVacancies('');
       setDetailNote('');
@@ -318,7 +368,7 @@ export default function AddEntryDrawer({
       sanctionedAmount,
       durationYears,
       amountReceived,
-      quantity,
+      quantity: isPhdAwarded ? phdScholars.length : quantity,
       totalVacancies,
       filledVacancies,
     });
@@ -328,6 +378,8 @@ export default function AddEntryDrawer({
     isProjectSlab,
     isConsultancy,
     isVacancyEntry,
+    isPhdAwarded,
+    phdScholars.length,
     fundingCalc,
     consultancyPoints,
     vacancyCalc,
@@ -362,8 +414,82 @@ export default function AddEntryDrawer({
   function buildEntryPayload({
     nextFiles = files,
     nextLinks = links,
+    nextPhdScholars = phdScholars,
     allowFallbackTitle = false,
   } = {}) {
+    if (isPhdAwarded) {
+      const normalizedScholars = nextPhdScholars.map((item, idx) => ({
+        index: idx + 1,
+        scholar_name: (item.scholar_name || '').trim(),
+        defence_date: item.defence_date || null,
+        exat_url: (item.exat_url || '').trim() || null,
+        files: Array.isArray(item.files) ? item.files : [],
+        links: Array.isArray(item.links) ? item.links : [],
+      }));
+
+      const namesList = normalizedScholars
+        .map((s) => s.scholar_name)
+        .filter(Boolean);
+      const count = normalizedScholars.length;
+      const autoTitle =
+        namesList.length > 0
+          ? `${count === 1 ? 'Ph.D. Awarded' : `${count} Ph.D.s Awarded`} — ${namesList.join(', ')}`
+          : allowFallbackTitle
+          ? `${count === 1 ? 'Ph.D. Awarded' : `${count} Ph.D.s Awarded`} (Draft)`
+          : `${count === 1 ? 'Ph.D. Awarded' : `${count} Ph.D.s Awarded`}`;
+
+      const flattenedFiles = normalizedScholars.flatMap((s) =>
+        (s.files || []).map((f) => ({
+          ...f,
+          scholarLabel: s.scholar_name || `Ph.D. #${s.index}`,
+        }))
+      );
+      const flattenedLinks = normalizedScholars.flatMap((s) =>
+        (s.links || []).map((l) => ({
+          ...l,
+          label: s.scholar_name
+            ? `[${s.scholar_name}] ${l.label || l.url}`
+            : l.label || l.url,
+        }))
+      );
+      const firstExat =
+        normalizedScholars.find((s) => s.exat_url)?.exat_url || null;
+
+      return {
+        id:
+          draftEntryId ||
+          initialEntry?.id ||
+          `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        category,
+        subcategory: effectiveSubcategory,
+        title: autoTitle,
+        event_date:
+          normalizedScholars.find((s) => s.defence_date)?.defence_date || null,
+        author_role: null,
+        project_role: null,
+        sanctioned_amount: null,
+        duration_years: null,
+        amount_received: null,
+        claimed_points: calculateEntryPoints({
+          category,
+          subcategory: effectiveSubcategory,
+          track,
+          quantity: count,
+        }),
+        metadata: {
+          ...(initialEntry?.metadata || {}),
+          quantity: count,
+          scholar_name: namesList.join(', '),
+          defence_date:
+            normalizedScholars.find((s) => s.defence_date)?.defence_date || null,
+          phd_scholars: normalizedScholars,
+        },
+        files: flattenedFiles,
+        links: flattenedLinks,
+        exat_url: firstExat,
+      };
+    }
+
     const resolvedTitle =
       title.trim() ||
       (allowFallbackTitle
@@ -399,12 +525,6 @@ export default function AddEntryDrawer({
         ...(isQuantityBased
           ? { quantity: Math.max(1, parseInt(quantity, 10) || 1) }
           : {}),
-        ...(isPhdAwarded
-          ? {
-              scholar_name: scholarName.trim(),
-              defence_date: eventDate || null,
-            }
-          : {}),
         ...(isVacancyEntry
           ? {
               total_vacancies: vacancyCalc?.totalVacancies || 0,
@@ -429,6 +549,195 @@ export default function AddEntryDrawer({
       links: nextLinks,
       exat_url: exatUrl.trim() || null,
     };
+  }
+
+  function handlePhdCountChange(rawCount) {
+    const count = Math.min(25, Math.max(1, parseInt(rawCount, 10) || 1));
+    setQuantity(String(count));
+    setPhdScholars((prev) => {
+      if (count === prev.length) return prev;
+      if (count < prev.length) return prev.slice(0, count);
+      return [
+        ...prev,
+        ...Array.from({ length: count - prev.length }, () =>
+          createEmptyPhdScholar()
+        ),
+      ];
+    });
+  }
+
+  function updatePhdScholarField(idx, field, value) {
+    setPhdScholars((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item))
+    );
+  }
+
+  async function handlePhdFileSelect(scholarIdx, e) {
+    const selected = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (selected.length === 0) return;
+
+    const currentScholar = phdScholars[scholarIdx];
+    const currentFiles = currentScholar?.files || [];
+    setErrorMsg('');
+
+    if (currentFiles.length + selected.length > maxFiles) {
+      setErrorMsg(
+        `Ph.D. #${scholarIdx + 1}: maximum ${maxFiles} files allowed (${currentFiles.length} attached).`
+      );
+      return;
+    }
+
+    setUploadingFiles(true);
+    setUploadingScholarIdx(scholarIdx);
+    const uploadedBatch = [];
+
+    try {
+      for (let i = 0; i < selected.length; i += 1) {
+        const file = selected[i];
+        setUploadStatusText(
+          `Ph.D. #${scholarIdx + 1} — uploading ${i + 1}/${selected.length}: ${file.name}`
+        );
+        const uploaded = await uploadEvidenceFile({
+          file,
+          department: application?.department || 'General',
+          track,
+          applicantName:
+            application?.applicant_name || application?.applicant_email || 'Applicant',
+          category,
+          subcategory: effectiveSubcategory,
+          maxFileSizeMb,
+        });
+        uploadedBatch.push({
+          ...uploaded,
+          scholarLabel:
+            currentScholar?.scholar_name?.trim() || `Ph.D. #${scholarIdx + 1}`,
+        });
+      }
+
+      const nextScholars = phdScholars.map((item, i) =>
+        i === scholarIdx
+          ? { ...item, files: [...(item.files || []), ...uploadedBatch] }
+          : item
+      );
+      setPhdScholars(nextScholars);
+
+      if (onAutoSave) {
+        setUploadStatusText('Saving uploaded file to draft…');
+        await onAutoSave(
+          buildEntryPayload({
+            nextPhdScholars: nextScholars,
+            allowFallbackTitle: true,
+          })
+        );
+        setAutoSavedNotice(true);
+      }
+      setUploadStatusText('');
+    } catch (err) {
+      setErrorMsg(err.message || 'File upload or draft save failed.');
+      setAutoSavedNotice(false);
+      setUploadStatusText('');
+    } finally {
+      setUploadingFiles(false);
+      setUploadingScholarIdx(null);
+    }
+  }
+
+  async function handlePhdRemoveFile(scholarIdx, fileIdx) {
+    const nextScholars = phdScholars.map((item, i) =>
+      i === scholarIdx
+        ? { ...item, files: (item.files || []).filter((_, f) => f !== fileIdx) }
+        : item
+    );
+    setPhdScholars(nextScholars);
+    const anyEvidence = nextScholars.some(
+      (s) => (s.files || []).length > 0 || (s.links || []).length > 0
+    );
+    if (onAutoSave && anyEvidence) {
+      try {
+        await onAutoSave(
+          buildEntryPayload({
+            nextPhdScholars: nextScholars,
+            allowFallbackTitle: true,
+          })
+        );
+        setAutoSavedNotice(true);
+      } catch (err) {
+        setErrorMsg(err.message || 'Could not update draft files.');
+      }
+    }
+  }
+
+  async function handlePhdAddLink(scholarIdx) {
+    setErrorMsg('');
+    const current = phdScholars[scholarIdx];
+    const trimmed = (current?.newLinkUrl || '').trim();
+    if (!trimmed) return;
+
+    if (!isValidHttpUrl(trimmed)) {
+      setErrorMsg(
+        `Ph.D. #${scholarIdx + 1}: enter a valid http:// or https:// hyperlink.`
+      );
+      return;
+    }
+
+    const nextScholars = phdScholars.map((item, i) =>
+      i === scholarIdx
+        ? {
+            ...item,
+            links: [
+              ...(item.links || []),
+              {
+                url: trimmed,
+                label: (item.newLinkLabel || '').trim() || trimmed,
+              },
+            ],
+            newLinkUrl: '',
+            newLinkLabel: '',
+          }
+        : item
+    );
+    setPhdScholars(nextScholars);
+
+    if (onAutoSave) {
+      try {
+        await onAutoSave(
+          buildEntryPayload({
+            nextPhdScholars: nextScholars,
+            allowFallbackTitle: true,
+          })
+        );
+        setAutoSavedNotice(true);
+      } catch (err) {
+        setErrorMsg(err.message || 'Could not save hyperlink to draft.');
+        setAutoSavedNotice(false);
+      }
+    }
+  }
+
+  async function handlePhdRemoveLink(scholarIdx, linkIdx) {
+    const nextScholars = phdScholars.map((item, i) =>
+      i === scholarIdx
+        ? { ...item, links: (item.links || []).filter((_, l) => l !== linkIdx) }
+        : item
+    );
+    setPhdScholars(nextScholars);
+    const anyEvidence = nextScholars.some(
+      (s) => (s.files || []).length > 0 || (s.links || []).length > 0
+    );
+    if (onAutoSave && anyEvidence) {
+      try {
+        await onAutoSave(
+          buildEntryPayload({
+            nextPhdScholars: nextScholars,
+            allowFallbackTitle: true,
+          })
+        );
+        setAutoSavedNotice(true);
+      } catch (err) {
+        setErrorMsg(err.message || 'Could not update draft links.');
+      }
+    }
   }
 
   async function handleFileSelect(e) {
@@ -550,6 +859,60 @@ export default function AddEntryDrawer({
     e.preventDefault();
     setErrorMsg('');
 
+    if (isPhdAwarded) {
+      if (phdScholars.length < 1) {
+        setErrorMsg('Select at least 1 Ph.D. awarded.');
+        return;
+      }
+
+      for (let i = 0; i < phdScholars.length; i += 1) {
+        const s = phdScholars[i];
+        const label = `Ph.D. #${i + 1}`;
+        if (!s.scholar_name.trim()) {
+          setErrorMsg(`${label}: Enter Name of Scholar.`);
+          return;
+        }
+        if (!s.defence_date) {
+          setErrorMsg(`${label}: Select Date of Defence.`);
+          return;
+        }
+        if (s.defence_date < minDate || s.defence_date > maxDate) {
+          setErrorMsg(
+            `${label}: Date of Defence must be between ${minDate} and ${maxDate}.`
+          );
+          return;
+        }
+        if ((s.files || []).length === 0 && (s.links || []).length === 0) {
+          setErrorMsg(
+            `${label}: Attach at least one proof file or external hyperlink.`
+          );
+          return;
+        }
+        if ((s.exat_url || '').trim() && !isValidHttpUrl(s.exat_url)) {
+          setErrorMsg(
+            `${label}: EXAT reference URL must start with http:// or https://.`
+          );
+          return;
+        }
+      }
+
+      const entryPayload = buildEntryPayload({ allowFallbackTitle: false });
+
+      try {
+        setUploadingFiles(true);
+        setUploadStatusText('Saving entry…');
+        await onSave(entryPayload);
+        setUploadStatusText('');
+        onClose();
+      } catch (err) {
+        setErrorMsg(err.message || 'Could not save entry to database.');
+        setUploadStatusText('');
+      } finally {
+        setUploadingFiles(false);
+      }
+      return;
+    }
+
     if (!title.trim()) {
       setErrorMsg('Enter an achievement title or citation.');
       return;
@@ -558,17 +921,6 @@ export default function AddEntryDrawer({
     if (eventDate && (eventDate < minDate || eventDate > maxDate)) {
       setErrorMsg(`Date must be between ${minDate} and ${maxDate}.`);
       return;
-    }
-
-    if (isPhdAwarded) {
-      if (!scholarName.trim()) {
-        setErrorMsg('Enter the Name of Scholar.');
-        return;
-      }
-      if (!eventDate) {
-        setErrorMsg('Select the Date of Defence within the assessment period.');
-        return;
-      }
     }
 
     if (isVacancyEntry) {
@@ -699,39 +1051,40 @@ export default function AddEntryDrawer({
             </p>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                Title / Citation <span className="text-rose-600">*</span>
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Paper, project, patent, or award title"
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
-                required
-              />
-            </div>
+          {!isPhdAwarded && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Title / Citation <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Paper, project, patent, or award title"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                {isPhdAwarded ? 'Date of Defence' : 'Date'}
-                {isPhdAwarded && <span className="text-rose-600"> *</span>}
-              </label>
-              <input
-                type="date"
-                min={minDate}
-                max={maxDate}
-                value={eventDate}
-                onChange={(e) => setEventDate(e.target.value)}
-                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
-              />
-              <p className="mt-1 text-[11px] text-slate-400">
-                {minDate} to {maxDate}
-              </p>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Date
+                </label>
+                <input
+                  type="date"
+                  min={minDate}
+                  max={maxDate}
+                  value={eventDate}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  {minDate} to {maxDate}
+                </p>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Q1–Q4 JOURNAL PUBLICATIONS: Total Authors + 3 Mutually-Exclusive Checkboxes */}
           {isJournalPaper && (
@@ -1006,39 +1359,300 @@ export default function AddEntryDrawer({
             </div>
           )}
 
-          {isQuantityBased && (
-            <div className="border-t border-slate-200 pt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                  {isPhdAwarded ? 'Number of Ph.D.s Awarded (n)' : 'Number (n)'}{' '}
-                  <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  step="1"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                  className="w-32 rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
-                  required
-                />
+          {isPhdAwarded && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <label
+                    htmlFor="phd-count-select"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    Number of Ph.D.s Awarded <span className="text-rose-600">*</span>
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    Enter scholar name, date of defence, and proof for each awarded Ph.D.
+                  </p>
+                </div>
+                <select
+                  id="phd-count-select"
+                  value={phdScholars.length}
+                  disabled={uploadingFiles}
+                  onChange={(e) => handlePhdCountChange(e.target.value)}
+                  className="w-24 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
+                >
+                  {Array.from(
+                    { length: Math.max(15, phdScholars.length) },
+                    (_, i) => i + 1
+                  ).map((num) => (
+                    <option key={num} value={num}>
+                      {num}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              {isPhdAwarded && (
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                    Name of Scholar(s) <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={scholarName}
-                    onChange={(e) => setScholarName(e.target.value)}
-                    placeholder="Scholar name(s)"
-                    className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-navy-800 focus:outline-none"
-                    required
-                  />
-                </div>
+              {autoSavedNotice && (
+                <p className="text-[11px] text-emerald-700">
+                  Uploaded evidence auto-saved to draft
+                </p>
               )}
+
+              <div className="space-y-4">
+                {phdScholars.map((scholar, idx) => {
+                  const sFiles = scholar.files || [];
+                  const sLinks = scholar.links || [];
+                  const uploadingThis = uploadingFiles && uploadingScholarIdx === idx;
+
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-lg border border-slate-200 bg-[#FAFAFA] p-4 space-y-4"
+                    >
+                      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-navy-800">
+                          Ph.D. #{idx + 1}
+                        </h3>
+                        <span className="tabular-nums text-[11px] text-slate-500">
+                          {sFiles.length} file(s) · {sLinks.length} link(s)
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                          <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                            Name of Scholar <span className="text-rose-600">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={scholar.scholar_name}
+                            onChange={(e) =>
+                              updatePhdScholarField(
+                                idx,
+                                'scholar_name',
+                                e.target.value
+                              )
+                            }
+                            placeholder="Full name of Ph.D. scholar"
+                            className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-navy-800 focus:outline-none"
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                            Date of Defence <span className="text-rose-600">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            min={minDate}
+                            max={maxDate}
+                            value={scholar.defence_date}
+                            onChange={(e) =>
+                              updatePhdScholarField(
+                                idx,
+                                'defence_date',
+                                e.target.value
+                              )
+                            }
+                            className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-navy-800 focus:outline-none"
+                            required
+                          />
+                          <p className="mt-1 text-[11px] text-slate-400">
+                            {minDate} to {maxDate}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Evidence Files for this PhD */}
+                      <div className="space-y-2 border-t border-slate-200 pt-3">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-slate-700">
+                            Proof of Defence (PDF / JPG / PNG · max {maxFileSizeMb} MB)
+                          </span>
+                          <span className="tabular-nums text-slate-500">
+                            {sFiles.length} / {maxFiles}
+                          </span>
+                        </div>
+
+                        <label
+                          className={`flex items-center justify-center gap-2 rounded-md border border-dashed px-3 py-2.5 text-xs transition ${
+                            sFiles.length >= maxFiles || uploadingFiles
+                              ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                              : 'cursor-pointer border-slate-300 bg-white text-slate-700 hover:border-navy-800'
+                          }`}
+                        >
+                          {uploadingThis ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin text-navy-800" />
+                              <span>{uploadStatusText || 'Uploading…'}</span>
+                            </>
+                          ) : (
+                            <>
+                              <FileUp className="h-3.5 w-3.5 text-slate-500" />
+                              <span>
+                                {sFiles.length >= maxFiles
+                                  ? 'File limit reached'
+                                  : `Upload proof for Ph.D. #${idx + 1}`}
+                              </span>
+                            </>
+                          )}
+                          <input
+                            type="file"
+                            multiple
+                            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                            disabled={sFiles.length >= maxFiles || uploadingFiles}
+                            onChange={(e) => handlePhdFileSelect(idx, e)}
+                            className="sr-only"
+                          />
+                        </label>
+
+                        {sFiles.length > 0 && (
+                          <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
+                            {sFiles.map((file, fIdx) => (
+                              <li
+                                key={`${file.fileId || file.name}-${fIdx}`}
+                                className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <Paperclip className="h-3 w-3 shrink-0 text-slate-400" />
+                                  <span className="truncate text-slate-800">
+                                    {file.name}
+                                  </span>
+                                  {file.previewUrl && (
+                                    <a
+                                      href={file.previewUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex shrink-0 items-center gap-1 text-navy-800 hover:underline"
+                                    >
+                                      Preview <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePhdRemoveFile(idx, fIdx)}
+                                  className="p-1 text-slate-400 hover:text-rose-700 cursor-pointer"
+                                  aria-label={`Remove ${file.name}`}
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      {/* External Hyperlinks for this PhD */}
+                      <div className="space-y-2 border-t border-slate-200 pt-3">
+                        <label className="block text-xs font-medium text-slate-700">
+                          External Hyperlinks (University Notification / Drive Link)
+                        </label>
+                        <div className="flex gap-2">
+                          <input
+                            type="url"
+                            value={scholar.newLinkUrl || ''}
+                            onChange={(e) =>
+                              updatePhdScholarField(
+                                idx,
+                                'newLinkUrl',
+                                e.target.value
+                              )
+                            }
+                            placeholder="https://..."
+                            className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={scholar.newLinkLabel || ''}
+                            onChange={(e) =>
+                              updatePhdScholarField(
+                                idx,
+                                'newLinkLabel',
+                                e.target.value
+                              )
+                            }
+                            placeholder="Label (optional)"
+                            className="w-28 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handlePhdAddLink(idx)}
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Add
+                          </button>
+                        </div>
+
+                        {sLinks.length > 0 && (
+                          <ul className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
+                            {sLinks.map((item, lIdx) => (
+                              <li
+                                key={`${item.url}-${lIdx}`}
+                                className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs"
+                              >
+                                <a
+                                  href={item.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="flex min-w-0 items-center gap-1.5 text-navy-800 hover:underline"
+                                >
+                                  <Link2 className="h-3 w-3 shrink-0" />
+                                  <span className="truncate">
+                                    {item.label || item.url}
+                                  </span>
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePhdRemoveLink(idx, lIdx)}
+                                  className="p-1 text-slate-400 hover:text-rose-700 cursor-pointer"
+                                  aria-label="Remove hyperlink"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      <div>
+                        <label className="mb-1 block text-xs font-medium text-slate-700">
+                          EXAT Reference URL{' '}
+                          <span className="text-slate-400">(optional)</span>
+                        </label>
+                        <input
+                          type="url"
+                          value={scholar.exat_url || ''}
+                          onChange={(e) =>
+                            updatePhdScholarField(idx, 'exat_url', e.target.value)
+                          }
+                          placeholder="https://..."
+                          className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {isQuantityBased && !isPhdAwarded && (
+            <div className="border-t border-slate-200 pt-4">
+              <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                Number (n) <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                className="w-32 rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
+                required
+              />
             </div>
           )}
 
@@ -1102,189 +1716,193 @@ export default function AddEntryDrawer({
             </div>
           )}
 
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-700">
-              {category === 'E'
-                ? 'Description'
-                : 'Particulars (Journal / Agency / Patent No.)'}
-            </label>
-            <input
-              type="text"
-              value={detailNote}
-              onChange={(e) => setDetailNote(e.target.value)}
-              placeholder={
-                category === 'E'
-                  ? 'Describe award, editorial journal, or international collaboration'
-                  : 'Optional identifying details'
-              }
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
-            />
-          </div>
-
-          {/* Evidence Files */}
-          <div className="border-t border-slate-200 pt-4 space-y-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-700">
-                Evidence Files (PDF / JPG / PNG · max {maxFileSizeMb} MB)
-              </span>
-              <div className="flex items-center gap-2.5">
-                {autoSavedNotice && (
-                  <span className="text-[11px] text-emerald-700">
-                    Evidence auto-saved
-                  </span>
-                )}
-                <span className="tabular-nums text-slate-500">
-                  {files.length} / {maxFiles}
-                </span>
+          {!isPhdAwarded && (
+            <>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  {category === 'E'
+                    ? 'Description'
+                    : 'Particulars (Journal / Agency / Patent No.)'}
+                </label>
+                <input
+                  type="text"
+                  value={detailNote}
+                  onChange={(e) => setDetailNote(e.target.value)}
+                  placeholder={
+                    category === 'E'
+                      ? 'Describe award, editorial journal, or international collaboration'
+                      : 'Optional identifying details'
+                  }
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                />
               </div>
-            </div>
 
-            {!isDriveUploadConfigured && (
-              <p className="text-[11px] text-amber-800">
-                <code className="font-mono">VITE_DRIVE_UPLOAD_URL</code> is not
-                configured—use External Hyperlinks below if needed.
-              </p>
-            )}
-
-            <label
-              className={`flex items-center justify-center gap-2 rounded-md border border-dashed px-4 py-3 text-xs transition ${
-                files.length >= maxFiles || uploadingFiles
-                  ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
-                  : 'cursor-pointer border-slate-300 bg-[#FAFAFA] text-slate-700 hover:border-navy-800'
-              }`}
-            >
-              {uploadingFiles ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-navy-800" />
-                  <span>{uploadStatusText || 'Uploading…'}</span>
-                </>
-              ) : (
-                <>
-                  <FileUp className="h-4 w-4 text-slate-500" />
-                  <span>
-                    {files.length >= maxFiles
-                      ? 'File limit reached'
-                      : 'Select files to upload to Google Drive'}
+              {/* Evidence Files */}
+              <div className="border-t border-slate-200 pt-4 space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-700">
+                    Evidence Files (PDF / JPG / PNG · max {maxFileSizeMb} MB)
                   </span>
-                </>
-              )}
-              <input
-                type="file"
-                multiple
-                accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                disabled={files.length >= maxFiles || uploadingFiles}
-                onChange={handleFileSelect}
-                className="sr-only"
-              />
-            </label>
+                  <div className="flex items-center gap-2.5">
+                    {autoSavedNotice && (
+                      <span className="text-[11px] text-emerald-700">
+                        Evidence auto-saved
+                      </span>
+                    )}
+                    <span className="tabular-nums text-slate-500">
+                      {files.length} / {maxFiles}
+                    </span>
+                  </div>
+                </div>
 
-            {files.length > 0 && (
-              <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
-                {files.map((file, idx) => (
-                  <li
-                    key={`${file.fileId || file.name}-${idx}`}
-                    className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                {!isDriveUploadConfigured && (
+                  <p className="text-[11px] text-amber-800">
+                    <code className="font-mono">VITE_DRIVE_UPLOAD_URL</code> is not
+                    configured—use External Hyperlinks below if needed.
+                  </p>
+                )}
+
+                <label
+                  className={`flex items-center justify-center gap-2 rounded-md border border-dashed px-4 py-3 text-xs transition ${
+                    files.length >= maxFiles || uploadingFiles
+                      ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
+                      : 'cursor-pointer border-slate-300 bg-[#FAFAFA] text-slate-700 hover:border-navy-800'
+                  }`}
+                >
+                  {uploadingFiles ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin text-navy-800" />
+                      <span>{uploadStatusText || 'Uploading…'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <FileUp className="h-4 w-4 text-slate-500" />
+                      <span>
+                        {files.length >= maxFiles
+                          ? 'File limit reached'
+                          : 'Select files to upload to Google Drive'}
+                      </span>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                    disabled={files.length >= maxFiles || uploadingFiles}
+                    onChange={handleFileSelect}
+                    className="sr-only"
+                  />
+                </label>
+
+                {files.length > 0 && (
+                  <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
+                    {files.map((file, idx) => (
+                      <li
+                        key={`${file.fileId || file.name}-${idx}`}
+                        className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span className="truncate text-slate-800">{file.name}</span>
+                          {file.previewUrl && (
+                            <a
+                              href={file.previewUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex shrink-0 items-center gap-1 text-navy-800 hover:underline"
+                            >
+                              Preview <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveFile(idx)}
+                          className="p-1 text-slate-400 hover:text-rose-700 cursor-pointer"
+                          aria-label={`Remove ${file.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              {/* External Hyperlinks */}
+              <div className="border-t border-slate-200 pt-4 space-y-2.5">
+                <label className="block text-xs font-medium text-slate-700">
+                  External Hyperlinks (DOI / Journal URL / Drive Link)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={newLinkUrl}
+                    onChange={(e) => setNewLinkUrl(e.target.value)}
+                    placeholder="https://doi.org/..."
+                    className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={newLinkLabel}
+                    onChange={(e) => setNewLinkLabel(e.target.value)}
+                    placeholder="Label (optional)"
+                    className="w-32 rounded-md border border-slate-300 px-2.5 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddLink}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Paperclip className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      <span className="truncate text-slate-800">{file.name}</span>
-                      {file.previewUrl && (
+                    <Plus className="h-3.5 w-3.5" />
+                    Add
+                  </button>
+                </div>
+
+                {links.length > 0 && (
+                  <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
+                    {links.map((item, idx) => (
+                      <li
+                        key={`${item.url}-${idx}`}
+                        className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
+                      >
                         <a
-                          href={file.previewUrl}
+                          href={item.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex shrink-0 items-center gap-1 text-navy-800 hover:underline"
+                          className="flex min-w-0 items-center gap-1.5 text-navy-800 hover:underline"
                         >
-                          Preview <ExternalLink className="h-3 w-3" />
+                          <Link2 className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{item.label || item.url}</span>
                         </a>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveFile(idx)}
-                      className="p-1 text-slate-400 hover:text-rose-700 cursor-pointer"
-                      aria-label={`Remove ${file.name}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveLink(idx)}
+                          className="p-1 text-slate-400 hover:text-rose-700 cursor-pointer"
+                          aria-label="Remove hyperlink"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
 
-          {/* External Hyperlinks */}
-          <div className="border-t border-slate-200 pt-4 space-y-2.5">
-            <label className="block text-xs font-medium text-slate-700">
-              External Hyperlinks (DOI / Journal URL / Drive Link)
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="url"
-                value={newLinkUrl}
-                onChange={(e) => setNewLinkUrl(e.target.value)}
-                placeholder="https://doi.org/..."
-                className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
-              />
-              <input
-                type="text"
-                value={newLinkLabel}
-                onChange={(e) => setNewLinkLabel(e.target.value)}
-                placeholder="Label (optional)"
-                className="w-32 rounded-md border border-slate-300 px-2.5 py-1.5 text-xs focus:border-navy-800 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleAddLink}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add
-              </button>
-            </div>
-
-            {links.length > 0 && (
-              <ul className="divide-y divide-slate-200 rounded-md border border-slate-200">
-                {links.map((item, idx) => (
-                  <li
-                    key={`${item.url}-${idx}`}
-                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
-                  >
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex min-w-0 items-center gap-1.5 text-navy-800 hover:underline"
-                    >
-                      <Link2 className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{item.label || item.url}</span>
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveLink(idx)}
-                      className="p-1 text-slate-400 hover:text-rose-700 cursor-pointer"
-                      aria-label="Remove hyperlink"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-xs font-medium text-slate-700">
-              EXAT Reference URL <span className="text-slate-400">(optional)</span>
-            </label>
-            <input
-              type="url"
-              value={exatUrl}
-              onChange={(e) => setExatUrl(e.target.value)}
-              placeholder="https://..."
-              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
-            />
-          </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  EXAT Reference URL <span className="text-slate-400">(optional)</span>
+                </label>
+                <input
+                  type="url"
+                  value={exatUrl}
+                  onChange={(e) => setExatUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                />
+              </div>
+            </>
+          )}
 
           <div className="sticky bottom-0 -mx-6 -mb-5 flex items-center justify-end border-t border-slate-200 bg-white px-6 py-4">
             <div className="flex items-center gap-2">
