@@ -1,10 +1,12 @@
 /**
- * Santhome Research Awards 2025–2026 — Shared Scoring Utility Module
+ * Santhome Research Awards 2025–2026 — Shared Scoring & Incentive Module
  * St. Thomas College (Autonomous), Thrissur
  *
- * Exact implementation of the A–G lookup tables, category weights,
- * annualized project funding slab calculator, consultancy floor slab
- * calculator, and RPI formula rounded to 2 decimal places.
+ * - Categories A, B, C: Applicable to both Faculty and Research Scholars
+ * - Categories D, E, F: Applicable to Faculty only
+ * - Category G: Applicable to Research Scholars only
+ * - Journal Publications (Q1–Q4): Author-count & role-based RPI scoring + separate
+ *   monetary incentive calculation with human-readable reasoning.
  */
 
 export const TRACKS = Object.freeze({
@@ -17,10 +19,28 @@ export const CATEGORY_WEIGHTS = Object.freeze({
   B: 0.25,
   C: 0.15,
   D: 0.10, // Faculty only
-  E: 0.10,
-  F: 0.10,
+  E: 0.10, // Faculty only
+  F: 0.10, // Faculty only
   G: 0.10, // Scholar only
 });
+
+export const JOURNAL_INCENTIVE_BASE = Object.freeze({
+  Q1_JOURNAL: 10000,
+  Q2_JOURNAL: 7500,
+  Q3_JOURNAL: 5000,
+  Q4_JOURNAL: 2000,
+});
+
+export const JOURNAL_SUBCATEGORIES = Object.freeze([
+  'Q1_JOURNAL',
+  'Q2_JOURNAL',
+  'Q3_JOURNAL',
+  'Q4_JOURNAL',
+]);
+
+export function isJournalSubcategory(subcategory) {
+  return JOURNAL_SUBCATEGORIES.includes(String(subcategory || '').toUpperCase());
+}
 
 export const CATEGORIES = Object.freeze({
   A: {
@@ -30,7 +50,7 @@ export const CATEGORIES = Object.freeze({
     weightLabel: '30%',
     tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     overlapNote:
-      'P1 = First/Corresponding author; P2 = Co-author. Book chapters award equal points for all authors. Do not duplicate Scopus/WoS indexed entries.',
+      'For Q1–Q4 journals: sole author gets 100%. With 2+ authors, First and Corresponding authors each receive 100% of the score and Co-authors receive 50%. Do not duplicate Scopus/WoS entries.',
   },
   B: {
     code: 'B',
@@ -63,18 +83,17 @@ export const CATEGORIES = Object.freeze({
     name: 'Influence & Prestige',
     weight: CATEGORY_WEIGHTS.E,
     weightLabel: '10%',
-    tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
+    tracks: [TRACKS.FACULTY],
     overlapNote:
-      'Editorial/Reviewer points apply once per journal per annual assessment period.',
+      'Applicable to Faculty track only. Editorial/Reviewer points apply once per journal per annual assessment period.',
   },
   F: {
     code: 'F',
     name: 'Ecosystem Development & Mentorship',
     weight: CATEGORY_WEIGHTS.F,
     weightLabel: '10%',
-    tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
-    overlapNote:
-      'MOOC/NPTEL and Research Infrastructure (≥ ₹20L) are applicable to Faculty only.',
+    tracks: [TRACKS.FACULTY],
+    overlapNote: 'Applicable to Faculty track only.',
   },
   G: {
     code: 'G',
@@ -83,7 +102,7 @@ export const CATEGORIES = Object.freeze({
     weightLabel: '10%',
     tracks: [TRACKS.SCHOLAR],
     overlapNote:
-      'Applicable to Scholar track only. Active Participation is once per annual period; High-Impact Pre-Submission is once (≥ 2 Q1/Q2 + ≥ 2 presentations within 5 yrs).',
+      'Applicable to Research Scholar track only. Active Participation is once per annual period; High-Impact Pre-Submission is once (≥ 2 Q1/Q2 + ≥ 2 presentations within 5 yrs).',
   },
 });
 
@@ -94,6 +113,7 @@ export const SCORING_LOOKUP = Object.freeze({
       label: 'Q1 Journal Publication',
       P1: 100,
       P2: 50,
+      incentive: JOURNAL_INCENTIVE_BASE.Q1_JOURNAL,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     Q2_JOURNAL: {
@@ -101,6 +121,7 @@ export const SCORING_LOOKUP = Object.freeze({
       label: 'Q2 Journal Publication',
       P1: 70,
       P2: 35,
+      incentive: JOURNAL_INCENTIVE_BASE.Q2_JOURNAL,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     Q3_JOURNAL: {
@@ -108,6 +129,7 @@ export const SCORING_LOOKUP = Object.freeze({
       label: 'Q3 Journal Publication',
       P1: 50,
       P2: 25,
+      incentive: JOURNAL_INCENTIVE_BASE.Q3_JOURNAL,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     Q4_JOURNAL: {
@@ -115,6 +137,7 @@ export const SCORING_LOOKUP = Object.freeze({
       label: 'Q4 Journal Publication',
       P1: 20,
       P2: 10,
+      incentive: JOURNAL_INCENTIVE_BASE.Q4_JOURNAL,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     INTL_CONF: {
@@ -269,60 +292,52 @@ export const SCORING_LOOKUP = Object.freeze({
       code: 'AWARD_STATE',
       label: 'State Award / Recognition',
       faculty: 100,
-      scholar: 50,
-      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
+      tracks: [TRACKS.FACULTY],
     },
     AWARD_NATIONAL: {
       code: 'AWARD_NATIONAL',
       label: 'National Award / Recognition',
       faculty: 150,
-      scholar: 75,
-      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
+      tracks: [TRACKS.FACULTY],
     },
     AWARD_INTERNATIONAL: {
       code: 'AWARD_INTERNATIONAL',
       label: 'International Award / Recognition',
       faculty: 200,
-      scholar: 100,
-      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
+      tracks: [TRACKS.FACULTY],
     },
     EDITORIAL_REVIEWER: {
       code: 'EDITORIAL_REVIEWER',
       label: 'Editorial / Reviewer (per journal per annual period)',
       faculty: 60,
-      scholar: 30,
-      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
+      tracks: [TRACKS.FACULTY],
     },
     INTL_COLLABORATION: {
       code: 'INTL_COLLABORATION',
       label: 'International Collaboration',
       faculty: 50,
-      scholar: 25,
-      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
+      tracks: [TRACKS.FACULTY],
     },
   },
 
   F: {
     MOOC_NPTEL: {
       code: 'MOOC_NPTEL',
-      label: 'MOOC / NPTEL Course Development (Faculty Only)',
+      label: 'MOOC / NPTEL Course Development',
       faculty: 80,
-      scholar: null,
       tracks: [TRACKS.FACULTY],
     },
     RESEARCH_INFRA_20L: {
       code: 'RESEARCH_INFRA_20L',
-      label: 'Research Infrastructure ≥ ₹20L (Faculty Only)',
+      label: 'Research Infrastructure ≥ ₹20L',
       faculty: 100,
-      scholar: null,
       tracks: [TRACKS.FACULTY],
     },
     EVENT_ORGANIZED: {
       code: 'EVENT_ORGANIZED',
       label: 'Event Organized (Seminar / Conference / Workshop)',
       faculty: 30,
-      scholar: 15,
-      tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
+      tracks: [TRACKS.FACULTY],
     },
   },
 
@@ -387,7 +402,7 @@ export function normalizeTrack(track) {
 /**
  * Return ordered category codes valid for the given track.
  * Faculty: ['A', 'B', 'C', 'D', 'E', 'F']
- * Scholar: ['A', 'B', 'C', 'E', 'F', 'G']
+ * Scholar: ['A', 'B', 'C', 'G']
  */
 export function getActiveCategoriesForTrack(track) {
   const normalized = normalizeTrack(track);
@@ -407,20 +422,314 @@ export function getSubcategoriesForTrack(categoryCode, track) {
 }
 
 /**
+ * Calculate BOTH the Research Award score and Monetary Incentive (with reasoning)
+ * for Q1–Q4 Journal Publications.
+ *
+ * Rules:
+ * - Award Score (Base: Q1=100, Q2=70, Q3=50, Q4=20):
+ *   - 1 author: 100%
+ *   - 2+ authors: First author & Corresponding author receive 100% each; Co-authors receive 50%.
+ * - Monetary Incentive (Base: Q1=₹10,000, Q2=₹7,500, Q3=₹5,000, Q4=₹2,000):
+ *   - 1 author: 100% to sole author.
+ *   - 2 authors:
+ *     - Separate First & Corresponding authors: 50% each.
+ *     - Same author is First & Corresponding: 70% to First+Corresponding, 30% to Co-author.
+ *   - 3+ authors:
+ *     - 70% shared between First author and Corresponding author (70% if same person, 35% each if separate).
+ *     - 30% divided equally among all other co-authors (N-1 if same First+Corr, N-2 if separate).
+ */
+export function calculateJournalAssessment({
+  subcategory,
+  totalAuthors = 1,
+  isFirstAuthor = false,
+  isCorrespondingAuthor = false,
+  isCoAuthor = false,
+  firstAndCorrespondingSame = false,
+}) {
+  const code = String(subcategory || '').toUpperCase();
+  const spec = SCORING_LOOKUP.A[code];
+  const basePoints = spec?.P1 || 0;
+  const baseIncentive = JOURNAL_INCENTIVE_BASE[code] || 0;
+
+  if (!isJournalSubcategory(code) || !spec) {
+    return {
+      isJournal: false,
+      basePoints: 0,
+      awardPoints: 0,
+      awardSharePercent: 0,
+      awardReason: 'Not a Q1–Q4 journal entry.',
+      baseIncentive: 0,
+      incentiveAmount: 0,
+      incentiveSharePercent: 0,
+      incentiveReason: 'Monetary incentive applies to Q1–Q4 journal publications only.',
+    };
+  }
+
+  const n = Math.max(1, parseInt(totalAuthors, 10) || 1);
+
+  // Enforce checkbox logic cleanly
+  const hasLeadRole = Boolean(isFirstAuthor || isCorrespondingAuthor);
+  const coAuthorOnly = !hasLeadRole && Boolean(isCoAuthor);
+
+  if (!hasLeadRole && !coAuthorOnly) {
+    return {
+      isJournal: true,
+      basePoints,
+      awardPoints: 0,
+      awardSharePercent: 0,
+      awardReason: 'Select First author, Corresponding author, or Co-author.',
+      baseIncentive,
+      incentiveAmount: 0,
+      incentiveSharePercent: 0,
+      incentiveReason: 'Select author role to calculate monetary incentive.',
+    };
+  }
+
+  // 1) Research Award Score Calculation
+  let awardSharePercent = 0;
+  let awardPoints = 0;
+  let awardReason = '';
+
+  if (n === 1) {
+    awardSharePercent = 100;
+    awardPoints = basePoints;
+    awardReason = `Sole author (1 author): 100% of ${basePoints} pts = ${awardPoints} pts`;
+  } else if (hasLeadRole) {
+    const rolesText = [
+      isFirstAuthor ? 'First Author' : null,
+      isCorrespondingAuthor ? 'Corresponding Author' : null,
+    ]
+      .filter(Boolean)
+      .join(' & ');
+    awardSharePercent = 100;
+    awardPoints = basePoints;
+    awardReason = `${rolesText} (${n} authors): 100% of ${basePoints} pts = ${awardPoints} pts`;
+  } else {
+    awardSharePercent = 50;
+    awardPoints = roundToTwo(basePoints * 0.5);
+    awardReason = `Co-author (${n} authors): 50% of ${basePoints} pts = ${awardPoints} pts`;
+  }
+
+  // 2) Monetary Incentive Calculation
+  let incentiveSharePercent = 0;
+  let incentiveAmount = 0;
+  let incentiveReason = '';
+  const fmtBase = `₹${baseIncentive.toLocaleString('en-IN')}`;
+
+  if (n === 1) {
+    incentiveSharePercent = 100;
+    incentiveAmount = baseIncentive;
+    incentiveReason = `Sole author (1 author): 100% of ${fmtBase} = ₹${incentiveAmount.toLocaleString('en-IN')}`;
+  } else if (n === 2) {
+    if (isFirstAuthor && isCorrespondingAuthor) {
+      incentiveSharePercent = 70;
+      incentiveAmount = roundToTwo(baseIncentive * 0.7);
+      incentiveReason = `2 authors (same First & Corresponding author): 70% of ${fmtBase} = ₹${incentiveAmount.toLocaleString('en-IN')}`;
+    } else if (coAuthorOnly) {
+      incentiveSharePercent = 30;
+      incentiveAmount = roundToTwo(baseIncentive * 0.3);
+      incentiveReason = `2 authors (second co-author; First & Corresponding is same person): 30% of ${fmtBase} = ₹${incentiveAmount.toLocaleString('en-IN')}`;
+    } else {
+      // Only First OR only Corresponding checked -> two separate lead authors (50%-50%)
+      incentiveSharePercent = 50;
+      incentiveAmount = roundToTwo(baseIncentive * 0.5);
+      const roleLabel = isFirstAuthor ? 'First Author' : 'Corresponding Author';
+      incentiveReason = `2 authors (${roleLabel}, separate First & Corresponding): 50% of ${fmtBase} = ₹${incentiveAmount.toLocaleString('en-IN')}`;
+    }
+  } else {
+    // n >= 3 authors
+    if (isFirstAuthor && isCorrespondingAuthor) {
+      incentiveSharePercent = 70;
+      incentiveAmount = roundToTwo(baseIncentive * 0.7);
+      incentiveReason = `${n} authors (same First & Corresponding author): full 70% lead share of ${fmtBase} = ₹${incentiveAmount.toLocaleString('en-IN')}`;
+    } else if (hasLeadRole) {
+      incentiveSharePercent = 35;
+      incentiveAmount = roundToTwo(baseIncentive * 0.35);
+      const roleLabel = isFirstAuthor ? 'First Author' : 'Corresponding Author';
+      incentiveReason = `${n} authors (${roleLabel}, 70% shared equally between First & Corresponding): 35% of ${fmtBase} = ₹${incentiveAmount.toLocaleString('en-IN')}`;
+    } else {
+      const coAuthorPoolCount = firstAndCorrespondingSame
+        ? Math.max(1, n - 1)
+        : Math.max(1, n - 2);
+      incentiveSharePercent = roundToTwo(30 / coAuthorPoolCount);
+      incentiveAmount = roundToTwo((baseIncentive * 0.3) / coAuthorPoolCount);
+      incentiveReason = `${n} authors (Co-author, 30% divided among ${coAuthorPoolCount} co-author${
+        coAuthorPoolCount === 1 ? '' : 's'
+      }): ${incentiveSharePercent}% of ${fmtBase} = ₹${incentiveAmount.toLocaleString('en-IN')}`;
+    }
+  }
+
+  return {
+    isJournal: true,
+    basePoints,
+    awardPoints,
+    awardSharePercent,
+    awardReason,
+    baseIncentive,
+    incentiveAmount,
+    incentiveSharePercent,
+    incentiveReason,
+  };
+}
+
+/**
+ * Extract normalized journal author metadata from an achievement entry.
+ * Supports legacy entries that only stored author_role ('P1' / 'P2').
+ */
+export function getEntryJournalParams(entry) {
+  const meta = entry?.metadata || {};
+  const hasExplicit =
+    meta.total_authors !== undefined ||
+    meta.is_first_author !== undefined ||
+    meta.is_corresponding_author !== undefined ||
+    meta.is_co_author !== undefined;
+
+  if (hasExplicit) {
+    return {
+      subcategory: entry.subcategory,
+      totalAuthors: Number(meta.total_authors) || 1,
+      isFirstAuthor: Boolean(meta.is_first_author),
+      isCorrespondingAuthor: Boolean(meta.is_corresponding_author),
+      isCoAuthor: Boolean(meta.is_co_author),
+      firstAndCorrespondingSame: Boolean(meta.first_and_corresponding_same),
+    };
+  }
+
+  const isP2 = String(entry?.author_role || '').toUpperCase() === 'P2';
+  return {
+    subcategory: entry?.subcategory,
+    totalAuthors: isP2 ? 2 : 1,
+    isFirstAuthor: !isP2,
+    isCorrespondingAuthor: false,
+    isCoAuthor: isP2,
+    firstAndCorrespondingSame: isP2,
+  };
+}
+
+/**
+ * Calculate Research Award and Monetary Incentive assessment for any single achievement entry.
+ */
+export function getEntryAssessment(entry) {
+  if (!entry) {
+    return {
+      awardReason: '',
+      incentiveAmount: 0,
+      incentiveReason: '',
+      isJournal: false,
+    };
+  }
+
+  const cat = String(entry.category || '').toUpperCase();
+  const sub = String(entry.subcategory || '').toUpperCase();
+
+  if (cat === 'A' && isJournalSubcategory(sub)) {
+    return calculateJournalAssessment(getEntryJournalParams(entry));
+  }
+
+  const spec = SCORING_LOOKUP[cat]?.[sub];
+  return {
+    isJournal: false,
+    awardPoints: Number(entry.claimed_points) || 0,
+    awardReason: spec
+      ? `${spec.label} (${entry.author_role || entry.project_role || 'Standard rule'})`
+      : sub,
+    baseIncentive: 0,
+    incentiveAmount: 0,
+    incentiveReason: '',
+  };
+}
+
+/**
+ * Aggregate claimed and verified monetary incentives for Q1–Q4 journal entries.
+ */
+export function calculateApplicationIncentives(entries = []) {
+  const items = [];
+  let claimedTotal = 0;
+  let verifiedTotal = 0;
+
+  for (const entry of entries) {
+    if (
+      String(entry?.category || '').toUpperCase() !== 'A' ||
+      !isJournalSubcategory(entry?.subcategory)
+    ) {
+      continue;
+    }
+
+    const assessment = calculateJournalAssessment(getEntryJournalParams(entry));
+    const claimedAmount = assessment.incentiveAmount;
+    claimedTotal = roundToTwo(claimedTotal + claimedAmount);
+
+    let verifiedAmount = 0;
+    let verifiedReason = 'Pending reviewer decision';
+
+    if (entry.review_status === 'rejected') {
+      verifiedAmount = 0;
+      verifiedReason = entry.review_reason
+        ? `Rejected (₹0): ${entry.review_reason}`
+        : 'Rejected / Duplicate (₹0)';
+    } else if (
+      entry.review_status === 'verified' ||
+      entry.review_status === 'adjusted'
+    ) {
+      // Allow explicit verified_incentive override in metadata if ever set, otherwise calculated
+      const override = entry.metadata?.verified_incentive;
+      verifiedAmount =
+        override !== undefined && override !== null
+          ? roundToTwo(override)
+          : claimedAmount;
+      verifiedReason = assessment.incentiveReason;
+    }
+
+    verifiedTotal = roundToTwo(verifiedTotal + verifiedAmount);
+
+    items.push({
+      id: entry.id,
+      title: entry.title,
+      subcategory: entry.subcategory,
+      review_status: entry.review_status,
+      totalAuthors: getEntryJournalParams(entry).totalAuthors,
+      baseIncentive: assessment.baseIncentive,
+      sharePercent: assessment.incentiveSharePercent,
+      claimedAmount,
+      verifiedAmount,
+      claimedReason: assessment.incentiveReason,
+      verifiedReason,
+      awardPointsClaimed: Number(entry.claimed_points) || assessment.awardPoints,
+      awardPointsVerified:
+        entry.verified_points !== null && entry.verified_points !== undefined
+          ? Number(entry.verified_points)
+          : null,
+      awardReason: assessment.awardReason,
+    });
+  }
+
+  return {
+    items,
+    claimedTotal,
+    verifiedTotal,
+  };
+}
+
+/**
  * Annualized Funding Slab Calculator (Category B sanctioned projects).
  * Annualized funding = sanctionedAmount / durationYears
- * Slabs:
- *  - > ₹10L/yr (> 1,000,000)         -> MEGA_PROJECT  (PI: 200 | Co-PI: 100)
- *  - > ₹5L to ₹10L/yr (500k..1M]     -> MAJOR_PROJECT (PI: 100 | Co-PI: 50)
- *  - ₹1L to ₹5L/yr [100k..500k]      -> MINOR_PROJECT (PI: 50  | Co-PI: 25)
- *  - < ₹1L/yr (< 100,000)            -> MICRO_PROJECT (PI: 25  | Co-PI: 12)
  */
-export function calculateAnnualizedFundingSlab(sanctionedAmount, durationYears, role = 'PI') {
+export function calculateAnnualizedFundingSlab(
+  sanctionedAmount,
+  durationYears,
+  role = 'PI'
+) {
   const amount = Number(sanctionedAmount);
   const years = Number(durationYears);
-  const normalizedRole = String(role || 'PI').toUpperCase() === 'CO_PI' ? 'CO_PI' : 'PI';
+  const normalizedRole =
+    String(role || 'PI').toUpperCase() === 'CO_PI' ? 'CO_PI' : 'PI';
 
-  if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(years) || years <= 0) {
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !Number.isFinite(years) ||
+    years <= 0
+  ) {
     return {
       annualizedAmount: 0,
       slabCode: null,
@@ -468,6 +777,10 @@ export function calculateEntryPoints({
   subcategory,
   track = TRACKS.FACULTY,
   authorRole = 'P1',
+  totalAuthors,
+  isFirstAuthor,
+  isCorrespondingAuthor,
+  isCoAuthor,
   projectRole = 'PI',
   sanctionedAmount,
   durationYears,
@@ -484,18 +797,37 @@ export function calculateEntryPoints({
 
   switch (cat) {
     case 'A': {
+      if (
+        isJournalSubcategory(sub) &&
+        (totalAuthors !== undefined ||
+          isFirstAuthor !== undefined ||
+          isCorrespondingAuthor !== undefined ||
+          isCoAuthor !== undefined)
+      ) {
+        return calculateJournalAssessment({
+          subcategory: sub,
+          totalAuthors: totalAuthors || 1,
+          isFirstAuthor: Boolean(isFirstAuthor),
+          isCorrespondingAuthor: Boolean(isCorrespondingAuthor),
+          isCoAuthor: Boolean(isCoAuthor),
+        }).awardPoints;
+      }
       const roleKey = String(authorRole || 'P1').toUpperCase() === 'P2' ? 'P2' : 'P1';
       return spec[roleKey] ?? 0;
     }
 
     case 'B': {
-      const roleKey = String(projectRole || 'PI').toUpperCase() === 'CO_PI' ? 'CO_PI' : 'PI';
+      const roleKey =
+        String(projectRole || 'PI').toUpperCase() === 'CO_PI' ? 'CO_PI' : 'PI';
       if (
-        ['MEGA_PROJECT', 'MAJOR_PROJECT', 'MINOR_PROJECT', 'MICRO_PROJECT'].includes(sub) &&
+        ['MEGA_PROJECT', 'MAJOR_PROJECT', 'MINOR_PROJECT', 'MICRO_PROJECT'].includes(
+          sub
+        ) &&
         sanctionedAmount !== undefined &&
         durationYears !== undefined
       ) {
-        return calculateAnnualizedFundingSlab(sanctionedAmount, durationYears, roleKey).points;
+        return calculateAnnualizedFundingSlab(sanctionedAmount, durationYears, roleKey)
+          .points;
       }
       return spec[roleKey] ?? 0;
     }
@@ -522,10 +854,13 @@ export function calculateEntryPoints({
 
 /**
  * Aggregate raw category sums from an array of achievement entries.
- * Each entry may provide `verified_points` / `claimed_points` or `points`,
- * or fall back to `calculateEntryPoints`.
+ * Enforces: A–C for both; D, E, F for Faculty only; G for Scholar only.
  */
-export function calculateCategoryTotals(entries = [], track = TRACKS.FACULTY, { useVerified = false } = {}) {
+export function calculateCategoryTotals(
+  entries = [],
+  track = TRACKS.FACULTY,
+  { useVerified = false } = {}
+) {
   const normalizedTrack = normalizeTrack(track);
   const totals = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, G: 0 };
 
@@ -534,12 +869,16 @@ export function calculateCategoryTotals(entries = [], track = TRACKS.FACULTY, { 
     const cat = String(entry.category).toUpperCase();
     if (!(cat in totals)) continue;
 
-    // Enforce track exclusivity: D is Faculty-only, G is Scholar-only
-    if (cat === 'D' && normalizedTrack !== TRACKS.FACULTY) continue;
+    // Enforce track exclusivity: D, E, F are Faculty-only; G is Scholar-only
+    if (['D', 'E', 'F'].includes(cat) && normalizedTrack !== TRACKS.FACULTY) continue;
     if (cat === 'G' && normalizedTrack !== TRACKS.SCHOLAR) continue;
 
     let pts;
-    if (useVerified && entry.verified_points !== undefined && entry.verified_points !== null) {
+    if (
+      useVerified &&
+      entry.verified_points !== undefined &&
+      entry.verified_points !== null
+    ) {
       pts = Number(entry.verified_points);
     } else if (entry.claimed_points !== undefined && entry.claimed_points !== null) {
       pts = Number(entry.claimed_points);
@@ -559,19 +898,22 @@ export function calculateCategoryTotals(entries = [], track = TRACKS.FACULTY, { 
 
 /**
  * Calculate Research Performance Index (RPI):
- * RPI = (0.30 * A) + (0.25 * B) + (0.15 * C) + (0.10 * D*) + (0.10 * E) + (0.10 * F) + (0.10 * G*)
- * Rounded to 2 decimal places. No upper cap.
+ * Faculty: (0.30 * A) + (0.25 * B) + (0.15 * C) + (0.10 * D) + (0.10 * E) + (0.10 * F)
+ * Scholar: (0.30 * A) + (0.25 * B) + (0.15 * C) + (0.10 * G)
+ * Rounded to 2 decimal places.
  */
 export function calculateRPI(categoryTotals = {}, track = TRACKS.FACULTY) {
   const normalizedTrack = normalizeTrack(track);
+  const isFaculty = normalizedTrack === TRACKS.FACULTY;
+
   const raw = {
     A: Number(categoryTotals.A) || 0,
     B: Number(categoryTotals.B) || 0,
     C: Number(categoryTotals.C) || 0,
-    D: normalizedTrack === TRACKS.FACULTY ? Number(categoryTotals.D) || 0 : 0,
-    E: Number(categoryTotals.E) || 0,
-    F: Number(categoryTotals.F) || 0,
-    G: normalizedTrack === TRACKS.SCHOLAR ? Number(categoryTotals.G) || 0 : 0,
+    D: isFaculty ? Number(categoryTotals.D) || 0 : 0,
+    E: isFaculty ? Number(categoryTotals.E) || 0 : 0,
+    F: isFaculty ? Number(categoryTotals.F) || 0 : 0,
+    G: !isFaculty ? Number(categoryTotals.G) || 0 : 0,
   };
 
   const weighted = {
@@ -604,7 +946,11 @@ export function calculateRPI(categoryTotals = {}, track = TRACKS.FACULTY) {
 /**
  * Convenience helper to compute full RPI breakdown directly from achievement entries.
  */
-export function calculateRPIGrantBreakdown(entries = [], track = TRACKS.FACULTY, options = {}) {
+export function calculateRPIGrantBreakdown(
+  entries = [],
+  track = TRACKS.FACULTY,
+  options = {}
+) {
   const categoryTotals = calculateCategoryTotals(entries, track, options);
   return calculateRPI(categoryTotals, track);
 }

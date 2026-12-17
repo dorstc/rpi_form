@@ -25,8 +25,10 @@ import {
   CATEGORIES,
   SCORING_LOOKUP,
   TRACKS,
+  calculateApplicationIncentives,
   calculateRPIGrantBreakdown,
   getActiveCategoriesForTrack,
+  getEntryAssessment,
 } from '../lib/scoring';
 
 const REJECTION_PRESETS = [
@@ -261,6 +263,11 @@ export default function ReviewPage() {
       selectedApp.achievements || [],
       selectedApp.track
     );
+  }, [selectedApp]);
+
+  const incentiveSummary = useMemo(() => {
+    if (!selectedApp) return null;
+    return calculateApplicationIncentives(selectedApp.achievements || []);
   }, [selectedApp]);
 
   const groupedAchievements = useMemo(() => {
@@ -621,6 +628,12 @@ export default function ReviewPage() {
                       {liveSummary.rpi.toFixed(2)}
                     </p>
                   </div>
+                  <div className="text-right text-xs">
+                    <p className="text-slate-500">Verified Incentive</p>
+                    <p className="tabular-nums text-base font-semibold text-slate-900">
+                      ₹{(incentiveSummary?.verifiedTotal || 0).toLocaleString('en-IN')}
+                    </p>
+                  </div>
 
                   <button
                     type="button"
@@ -646,7 +659,7 @@ export default function ReviewPage() {
                   <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
                     <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
                       <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                        Scoring Breakdown (Categories A–G)
+                        1. Research Award Assessment (Categories A–G)
                       </h2>
                       <span className="tabular-nums text-[11px] text-slate-500">
                         {liveSummary.reviewedCount} / {liveSummary.totalCount} items reviewed
@@ -731,6 +744,78 @@ export default function ReviewPage() {
                     </div>
                   </div>
 
+                  {/* 2. Financial Incentive Assessment (Q1–Q4 Journals) */}
+                  <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                    <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
+                      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+                        2. Financial Incentive Assessment (Q1–Q4 Journals)
+                      </h2>
+                      <span className="tabular-nums text-[11px] text-slate-500">
+                        {incentiveSummary?.items.length || 0} journal paper(s)
+                      </span>
+                    </div>
+
+                    {!incentiveSummary || incentiveSummary.items.length === 0 ? (
+                      <p className="px-4 py-5 text-xs text-slate-500">
+                        No Q1–Q4 journal publications eligible for monetary incentive.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                              <th className="px-4 py-2.5">Journal Paper</th>
+                              <th className="px-3 py-2.5">Reasoning</th>
+                              <th className="px-3 py-2.5 text-right">Claimed</th>
+                              <th className="px-4 py-2.5 text-right">Verified</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {incentiveSummary.items.map((item) => (
+                              <tr key={item.id}>
+                                <td className="px-4 py-2.5 align-top">
+                                  <p className="font-medium text-slate-900">
+                                    {item.title}
+                                  </p>
+                                  <p className="text-[11px] text-slate-500">
+                                    {item.subcategory.replace('_JOURNAL', '')} ·{' '}
+                                    {item.totalAuthors} author(s)
+                                  </p>
+                                </td>
+                                <td className="px-3 py-2.5 align-top text-[11px] text-slate-600">
+                                  {item.review_status === 'rejected'
+                                    ? item.verifiedReason
+                                    : item.claimedReason}
+                                </td>
+                                <td className="px-3 py-2.5 align-top text-right tabular-nums text-slate-600">
+                                  ₹{item.claimedAmount.toLocaleString('en-IN')}
+                                </td>
+                                <td className="px-4 py-2.5 align-top text-right tabular-nums font-semibold text-slate-900">
+                                  {item.review_status
+                                    ? `₹${item.verifiedAmount.toLocaleString('en-IN')}`
+                                    : 'Pending'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot>
+                            <tr className="border-t border-slate-300 bg-slate-50/80 font-semibold text-slate-900">
+                              <td colSpan={2} className="px-4 py-3">
+                                Total Financial Incentive
+                              </td>
+                              <td className="px-3 py-3 text-right tabular-nums text-slate-700">
+                                ₹{incentiveSummary.claimedTotal.toLocaleString('en-IN')}
+                              </td>
+                              <td className="px-4 py-3 text-right tabular-nums text-sm text-navy-800">
+                                ₹{incentiveSummary.verifiedTotal.toLocaleString('en-IN')}
+                              </td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+
                   {/* Grouped Achievements */}
                   {groupedAchievements.length === 0 ? (
                     <div className="rounded-lg border border-slate-200 bg-white px-6 py-8 text-center text-xs text-slate-500">
@@ -764,6 +849,7 @@ export default function ReviewPage() {
                                 SCORING_LOOKUP[entry.category]?.[entry.subcategory]
                                   ?.label || entry.subcategory;
                               const isSavingThis = savingEntryId === entry.id;
+                              const entryAssessment = getEntryAssessment(entry);
 
                               return (
                                 <div
@@ -791,7 +877,9 @@ export default function ReviewPage() {
                                       <p className="text-[11px] text-slate-500">
                                         {[
                                           entry.event_date,
-                                          entry.author_role,
+                                          entry.metadata?.total_authors
+                                            ? `${entry.metadata.total_authors} author(s)`
+                                            : entry.author_role,
                                           entry.project_role,
                                           entry.sanctioned_amount
                                             ? `₹${Number(
@@ -811,6 +899,29 @@ export default function ReviewPage() {
                                           .filter(Boolean)
                                           .join(' · ')}
                                       </p>
+
+                                      {entryAssessment.isJournal && (
+                                        <div className="space-y-0.5 text-[11px] text-slate-600">
+                                          <p>
+                                            <strong className="font-medium text-slate-700">
+                                              Award Reasoning:
+                                            </strong>{' '}
+                                            {entryAssessment.awardReason}
+                                          </p>
+                                          <p>
+                                            <strong className="font-medium text-slate-700">
+                                              Incentive Reasoning:
+                                            </strong>{' '}
+                                            {entry.review_status === 'rejected'
+                                              ? `Rejected (₹0)${
+                                                  entry.review_reason
+                                                    ? ` — ${entry.review_reason}`
+                                                    : ''
+                                                }`
+                                              : entryAssessment.incentiveReason}
+                                          </p>
+                                        </div>
+                                      )}
 
                                       {entry.review_reason && (
                                         <p className="text-xs text-slate-600">

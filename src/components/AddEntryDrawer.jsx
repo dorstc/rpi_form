@@ -16,6 +16,8 @@ import {
   calculateAnnualizedFundingSlab,
   calculateConsultancyPoints,
   calculateEntryPoints,
+  calculateJournalAssessment,
+  isJournalSubcategory,
 } from '../lib/scoring';
 import { isDriveUploadConfigured } from '../lib/supabase';
 
@@ -47,6 +49,7 @@ export default function AddEntryDrawer({
   initialEntry = null,
   existingEntries = [],
 }) {
+  const isJournalPaper = category === 'A' && isJournalSubcategory(subcategory);
   const isProjectSlab =
     category === 'B' && PROJECT_SLAB_CODES.includes(subcategory);
   const isConsultancy = category === 'C' && subcategory === 'CONSULTANCY';
@@ -54,6 +57,14 @@ export default function AddEntryDrawer({
   const [title, setTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
   const [authorRole, setAuthorRole] = useState('P1');
+
+  // Journal author checkboxes & count
+  const [totalAuthors, setTotalAuthors] = useState('1');
+  const [isFirstAuthor, setIsFirstAuthor] = useState(true);
+  const [isCorrespondingAuthor, setIsCorrespondingAuthor] = useState(false);
+  const [isCoAuthor, setIsCoAuthor] = useState(false);
+  const [firstAndCorrespondingSame, setFirstAndCorrespondingSame] = useState(false);
+
   const [projectRole, setProjectRole] = useState('PI');
   const [sanctionedAmount, setSanctionedAmount] = useState('');
   const [durationYears, setDurationYears] = useState('1');
@@ -76,9 +87,32 @@ export default function AddEntryDrawer({
     setUploadStatusText('');
 
     if (initialEntry) {
+      const meta = initialEntry.metadata || {};
       setTitle(initialEntry.title || '');
       setEventDate(initialEntry.event_date || '');
       setAuthorRole(initialEntry.author_role || 'P1');
+
+      const hasJournalMeta =
+        meta.total_authors !== undefined ||
+        meta.is_first_author !== undefined ||
+        meta.is_corresponding_author !== undefined ||
+        meta.is_co_author !== undefined;
+
+      if (hasJournalMeta) {
+        setTotalAuthors(String(meta.total_authors || 1));
+        setIsFirstAuthor(Boolean(meta.is_first_author));
+        setIsCorrespondingAuthor(Boolean(meta.is_corresponding_author));
+        setIsCoAuthor(Boolean(meta.is_co_author));
+        setFirstAndCorrespondingSame(Boolean(meta.first_and_corresponding_same));
+      } else {
+        const legacyP2 = initialEntry.author_role === 'P2';
+        setTotalAuthors(legacyP2 ? '2' : '1');
+        setIsFirstAuthor(!legacyP2);
+        setIsCorrespondingAuthor(false);
+        setIsCoAuthor(legacyP2);
+        setFirstAndCorrespondingSame(legacyP2);
+      }
+
       setProjectRole(initialEntry.project_role || 'PI');
       setSanctionedAmount(
         initialEntry.sanctioned_amount !== null &&
@@ -98,7 +132,7 @@ export default function AddEntryDrawer({
           ? String(initialEntry.amount_received)
           : ''
       );
-      setDetailNote(initialEntry.metadata?.detail || '');
+      setDetailNote(meta.detail || '');
       setExatUrl(initialEntry.exat_url || '');
       setFiles(Array.isArray(initialEntry.files) ? initialEntry.files : []);
       setLinks(Array.isArray(initialEntry.links) ? initialEntry.links : []);
@@ -106,6 +140,11 @@ export default function AddEntryDrawer({
       setTitle('');
       setEventDate('');
       setAuthorRole('P1');
+      setTotalAuthors('1');
+      setIsFirstAuthor(true);
+      setIsCorrespondingAuthor(false);
+      setIsCoAuthor(false);
+      setFirstAndCorrespondingSame(false);
       setProjectRole('PI');
       setSanctionedAmount('');
       setDurationYears('1');
@@ -127,6 +166,61 @@ export default function AddEntryDrawer({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, uploadingFiles, onClose]);
+
+  const parsedTotalAuthors = Math.max(1, parseInt(totalAuthors, 10) || 1);
+
+  function handleTotalAuthorsChange(val) {
+    setTotalAuthors(val);
+    const n = parseInt(val, 10);
+    if (n === 1) {
+      setIsCoAuthor(false);
+      if (!isFirstAuthor && !isCorrespondingAuthor) {
+        setIsFirstAuthor(true);
+      }
+    }
+  }
+
+  function handleToggleFirst(checked) {
+    setIsFirstAuthor(checked);
+    if (checked) {
+      setIsCoAuthor(false);
+    }
+  }
+
+  function handleToggleCorresponding(checked) {
+    setIsCorrespondingAuthor(checked);
+    if (checked) {
+      setIsCoAuthor(false);
+    }
+  }
+
+  function handleToggleCoAuthor(checked) {
+    setIsCoAuthor(checked);
+    if (checked) {
+      setIsFirstAuthor(false);
+      setIsCorrespondingAuthor(false);
+    }
+  }
+
+  const journalAssessment = useMemo(() => {
+    if (!isJournalPaper) return null;
+    return calculateJournalAssessment({
+      subcategory,
+      totalAuthors: parsedTotalAuthors,
+      isFirstAuthor,
+      isCorrespondingAuthor,
+      isCoAuthor,
+      firstAndCorrespondingSame,
+    });
+  }, [
+    isJournalPaper,
+    subcategory,
+    parsedTotalAuthors,
+    isFirstAuthor,
+    isCorrespondingAuthor,
+    isCoAuthor,
+    firstAndCorrespondingSame,
+  ]);
 
   const fundingCalc = useMemo(() => {
     if (!isProjectSlab) return null;
@@ -150,6 +244,9 @@ export default function AddEntryDrawer({
   }, [isConsultancy, amountReceived]);
 
   const computedPoints = useMemo(() => {
+    if (isJournalPaper) {
+      return journalAssessment?.awardPoints ?? 0;
+    }
     if (isProjectSlab) {
       return fundingCalc?.points ?? 0;
     }
@@ -167,6 +264,8 @@ export default function AddEntryDrawer({
       amountReceived,
     });
   }, [
+    isJournalPaper,
+    journalAssessment,
     isProjectSlab,
     isConsultancy,
     fundingCalc,
@@ -277,6 +376,19 @@ export default function AddEntryDrawer({
       return;
     }
 
+    if (isJournalPaper) {
+      if (!(parseInt(totalAuthors, 10) >= 1)) {
+        setErrorMsg('Enter the total number of authors (at least 1).');
+        return;
+      }
+      if (!isFirstAuthor && !isCorrespondingAuthor && !isCoAuthor) {
+        setErrorMsg(
+          'Select your role: First author, Corresponding author, or Co-author.'
+        );
+        return;
+      }
+    }
+
     if (isProjectSlab) {
       if (!(Number(sanctionedAmount) > 0) || !(Number(durationYears) > 0)) {
         setErrorMsg('Enter positive sanctioned amount and duration (years).');
@@ -307,7 +419,14 @@ export default function AddEntryDrawer({
       subcategory: effectiveSubcategory,
       title: title.trim(),
       event_date: eventDate || null,
-      author_role: category === 'A' ? authorRole : null,
+      author_role:
+        category === 'A'
+          ? isJournalPaper
+            ? isCoAuthor
+              ? 'P2'
+              : 'P1'
+            : authorRole
+          : null,
       project_role: category === 'B' ? projectRole : null,
       sanctioned_amount: isProjectSlab ? Number(sanctionedAmount) : null,
       duration_years: isProjectSlab ? Number(durationYears) : null,
@@ -317,6 +436,18 @@ export default function AddEntryDrawer({
         ...(initialEntry?.metadata || {}),
         detail: detailNote.trim(),
         annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
+        ...(isJournalPaper
+          ? {
+              total_authors: parsedTotalAuthors,
+              is_first_author: isFirstAuthor,
+              is_corresponding_author: isCorrespondingAuthor,
+              is_co_author: isCoAuthor,
+              first_and_corresponding_same: firstAndCorrespondingSame,
+              claimed_incentive: journalAssessment?.incentiveAmount || 0,
+              award_reason: journalAssessment?.awardReason || '',
+              incentive_reason: journalAssessment?.incentiveReason || '',
+            }
+          : {}),
       },
       files,
       links,
@@ -327,6 +458,10 @@ export default function AddEntryDrawer({
     onClose();
   }
 
+  const leadChecked = isFirstAuthor || isCorrespondingAuthor;
+  const coAuthorDisabled = leadChecked || parsedTotalAuthors === 1;
+  const leadDisabled = isCoAuthor;
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/30">
       <div
@@ -335,7 +470,6 @@ export default function AddEntryDrawer({
         aria-modal="true"
         aria-label="Achievement Entry"
       >
-        {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -358,7 +492,6 @@ export default function AddEntryDrawer({
           </button>
         </div>
 
-        {/* Form */}
         <form
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto px-6 py-5 space-y-5"
@@ -413,7 +546,163 @@ export default function AddEntryDrawer({
             </div>
           </div>
 
-          {category === 'A' && (
+          {/* Q1–Q4 JOURNAL PUBLICATIONS: Total Authors + 3 Mutually-Exclusive Checkboxes */}
+          {isJournalPaper && (
+            <div className="border-t border-slate-200 pt-4 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <label
+                    htmlFor="total-authors-input"
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    How many authors are there in this journal paper?{' '}
+                    <span className="text-rose-600">*</span>
+                  </label>
+                  <p className="text-[11px] text-slate-500">
+                    Determines Research Award score and Q1–Q4 Monetary Incentive share.
+                  </p>
+                </div>
+                <input
+                  id="total-authors-input"
+                  type="number"
+                  min="1"
+                  max="100"
+                  step="1"
+                  value={totalAuthors}
+                  onChange={(e) => handleTotalAuthorsChange(e.target.value)}
+                  className="w-24 rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-slate-700">
+                  Your Role in this Paper <span className="text-rose-600">*</span>
+                </p>
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <label
+                    className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs transition ${
+                      leadDisabled
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
+                        : isFirstAuthor
+                          ? 'cursor-pointer border-navy-800 bg-navy-50 font-medium text-navy-900'
+                          : 'cursor-pointer border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={leadDisabled}
+                      checked={isFirstAuthor}
+                      onChange={(e) => handleToggleFirst(e.target.checked)}
+                      className="h-4 w-4 rounded accent-navy-800"
+                    />
+                    <span>First author</span>
+                  </label>
+
+                  <label
+                    className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs transition ${
+                      leadDisabled
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
+                        : isCorrespondingAuthor
+                          ? 'cursor-pointer border-navy-800 bg-navy-50 font-medium text-navy-900'
+                          : 'cursor-pointer border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={leadDisabled}
+                      checked={isCorrespondingAuthor}
+                      onChange={(e) => handleToggleCorresponding(e.target.checked)}
+                      className="h-4 w-4 rounded accent-navy-800"
+                    />
+                    <span>Corresponding author</span>
+                  </label>
+
+                  <label
+                    className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs transition ${
+                      coAuthorDisabled
+                        ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400'
+                        : isCoAuthor
+                          ? 'cursor-pointer border-navy-800 bg-navy-50 font-medium text-navy-900'
+                          : 'cursor-pointer border-slate-200 bg-white text-slate-700'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={coAuthorDisabled}
+                      checked={isCoAuthor}
+                      onChange={(e) => handleToggleCoAuthor(e.target.checked)}
+                      className="h-4 w-4 rounded accent-navy-800"
+                    />
+                    <span>Co-author</span>
+                  </label>
+                </div>
+              </div>
+
+              {parsedTotalAuthors >= 3 && isCoAuthor && (
+                <div className="rounded-md border border-slate-200 bg-[#FAFAFA] px-3 py-2.5 text-xs space-y-1.5">
+                  <p className="font-medium text-slate-700">
+                    For 30% co-author pool division: are the First Author and
+                    Corresponding Author the same person?
+                  </p>
+                  <div className="flex gap-4">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
+                      <input
+                        type="radio"
+                        name="sameFirstCorr"
+                        checked={!firstAndCorrespondingSame}
+                        onChange={() => setFirstAndCorrespondingSame(false)}
+                        className="accent-navy-800"
+                      />
+                      No ({Math.max(1, parsedTotalAuthors - 2)} co-author
+                      {Math.max(1, parsedTotalAuthors - 2) === 1 ? '' : 's'})
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
+                      <input
+                        type="radio"
+                        name="sameFirstCorr"
+                        checked={firstAndCorrespondingSame}
+                        onChange={() => setFirstAndCorrespondingSame(true)}
+                        className="accent-navy-800"
+                      />
+                      Yes ({Math.max(1, parsedTotalAuthors - 1)} co-authors)
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {journalAssessment && (
+                <div className="grid grid-cols-1 gap-2 rounded-md border border-slate-200 bg-[#FAFAFA] p-3 text-xs sm:grid-cols-2">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Research Award Score
+                    </p>
+                    <p className="mt-0.5 tabular-nums font-semibold text-navy-800">
+                      {journalAssessment.awardPoints} pts
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {journalAssessment.awardReason}
+                    </p>
+                  </div>
+                  <div className="border-t border-slate-200 pt-2 sm:border-t-0 sm:border-l sm:pl-3 sm:pt-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Monetary Incentive
+                    </p>
+                    <p className="mt-0.5 tabular-nums font-semibold text-slate-900">
+                      ₹{journalAssessment.incentiveAmount.toLocaleString('en-IN')}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {journalAssessment.incentiveReason}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Non-Journal Category A Authorship Role */}
+          {category === 'A' && !isJournalPaper && (
             <div className="border-t border-slate-200 pt-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-medium text-slate-700">
@@ -736,7 +1025,6 @@ export default function AddEntryDrawer({
             )}
           </div>
 
-          {/* Optional EXAT */}
           <div>
             <label className="mb-1.5 block text-xs font-medium text-slate-700">
               EXAT Reference URL <span className="text-slate-400">(optional)</span>
@@ -750,15 +1038,26 @@ export default function AddEntryDrawer({
             />
           </div>
 
-          {/* Footer */}
           <div className="sticky bottom-0 -mx-6 -mb-5 flex items-center justify-between border-t border-slate-200 bg-white px-6 py-4">
-            <div>
-              <p className="text-[11px] uppercase tracking-wider text-slate-500">
-                Claimed Points
-              </p>
-              <p className="tabular-nums text-lg font-semibold text-navy-800">
-                {computedPoints} pts
-              </p>
+            <div className="flex items-center gap-5">
+              <div>
+                <p className="text-[11px] uppercase tracking-wider text-slate-500">
+                  Award Score
+                </p>
+                <p className="tabular-nums text-lg font-semibold text-navy-800">
+                  {computedPoints} pts
+                </p>
+              </div>
+              {isJournalPaper && journalAssessment && (
+                <div>
+                  <p className="text-[11px] uppercase tracking-wider text-slate-500">
+                    Incentive
+                  </p>
+                  <p className="tabular-nums text-lg font-semibold text-slate-900">
+                    ₹{journalAssessment.incentiveAmount.toLocaleString('en-IN')}
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2">

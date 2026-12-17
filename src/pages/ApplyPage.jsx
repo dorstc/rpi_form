@@ -23,13 +23,21 @@ import {
   CATEGORIES,
   SCORING_LOOKUP,
   TRACKS,
+  calculateApplicationIncentives,
   calculateRPIGrantBreakdown,
   getActiveCategoriesForTrack,
+  getEntryAssessment,
   getSubcategoriesForTrack,
+  isJournalSubcategory,
 } from '../lib/scoring';
 
 function formatRuleBadge(category, sub) {
   if (category === 'A') {
+    if (isJournalSubcategory(sub.code)) {
+      return `Lead: ${sub.P1} pts · Co-author: ${sub.P2} pts · Incentive: ₹${(
+        sub.incentive || 0
+      ).toLocaleString('en-IN')}`;
+    }
     return sub.equalForAllAuthors
       ? `${sub.P1} pts (all authors)`
       : `P1: ${sub.P1} · P2: ${sub.P2}`;
@@ -46,7 +54,7 @@ function formatRuleBadge(category, sub) {
     return `${sub.points} pts`;
   }
   if (category === 'E' || category === 'F') {
-    return `Faculty: ${sub.faculty ?? 'N/A'} · Scholar: ${sub.scholar ?? 'N/A'}`;
+    return `${sub.faculty} pts (Faculty only)`;
   }
   return '';
 }
@@ -167,6 +175,11 @@ export default function ApplyPage() {
   const rpiBreakdown = useMemo(
     () => calculateRPIGrantBreakdown(entries, application.track),
     [entries, application.track]
+  );
+
+  const incentiveSummary = useMemo(
+    () => calculateApplicationIncentives(entries),
+    [entries]
   );
 
   const incompatibleEntries = useMemo(() => {
@@ -505,7 +518,7 @@ export default function ApplyPage() {
                     {
                       id: TRACKS.SCHOLAR,
                       title: 'Research Scholar Track',
-                      note: 'Department scholar award · Categories A–C, E–G',
+                      note: 'Department scholar award · Categories A–C & G',
                     },
                   ].map((item) => {
                     const selected = application.track === item.id;
@@ -842,7 +855,9 @@ export default function ApplyPage() {
 
                           {subEntries.length > 0 && (
                             <ul className="mt-3 space-y-2 border-l-2 border-slate-200 pl-3.5">
-                              {subEntries.map((entry) => (
+                              {subEntries.map((entry) => {
+                                const entryAssessment = getEntryAssessment(entry);
+                                return (
                                 <li
                                   key={entry.id}
                                   className="flex items-start justify-between gap-4 py-1 text-xs"
@@ -853,11 +868,21 @@ export default function ApplyPage() {
                                       <span className="ml-2 tabular-nums font-semibold text-navy-800">
                                         {entry.claimed_points} pts
                                       </span>
+                                      {entryAssessment.isJournal && (
+                                        <span className="ml-2 tabular-nums text-[11px] font-medium text-slate-600">
+                                          · Incentive: ₹
+                                          {entryAssessment.incentiveAmount.toLocaleString(
+                                            'en-IN'
+                                          )}
+                                        </span>
+                                      )}
                                     </p>
                                     <p className="text-[11px] text-slate-500">
                                       {[
                                         entry.event_date,
-                                        entry.author_role,
+                                        entry.metadata?.total_authors
+                                          ? `${entry.metadata.total_authors} author(s)`
+                                          : entry.author_role,
                                         entry.project_role,
                                         entry.sanctioned_amount
                                           ? `₹${Number(
@@ -947,7 +972,8 @@ export default function ApplyPage() {
                                     </div>
                                   )}
                                 </li>
-                              ))}
+                                );
+                              })}
                             </ul>
                           )}
                         </div>
@@ -1052,6 +1078,46 @@ export default function ApplyPage() {
                     Optional — no achievement entries added. Claimed RPI will be
                     submitted as 0.00.
                   </p>
+                )}
+
+                {/* Monetary Incentives Summary (Q1–Q4 Journals) */}
+                {incentiveSummary.items.length > 0 && (
+                  <div className="border-t border-slate-200 pt-5 space-y-3">
+                    <div className="flex items-baseline justify-between">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        Publication Monetary Incentives (Q1–Q4 Journals)
+                      </h3>
+                      <span className="tabular-nums text-xs font-semibold text-slate-900">
+                        Total: ₹{incentiveSummary.claimedTotal.toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                            <th className="py-2 pr-3">Journal Paper</th>
+                            <th className="py-2 px-3">Basis &amp; Reasoning</th>
+                            <th className="py-2 pl-3 text-right">Claimed (₹)</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {incentiveSummary.items.map((item) => (
+                            <tr key={item.id}>
+                              <td className="py-2.5 pr-3 font-medium text-slate-900">
+                                {item.title}
+                              </td>
+                              <td className="py-2.5 px-3 text-[11px] text-slate-600">
+                                {item.claimedReason}
+                              </td>
+                              <td className="py-2.5 pl-3 text-right tabular-nums font-medium text-slate-900">
+                                ₹{item.claimedAmount.toLocaleString('en-IN')}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 )}
 
                 {/* Declaration */}

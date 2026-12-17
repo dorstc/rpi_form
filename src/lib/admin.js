@@ -1,4 +1,5 @@
 import { DEFAULT_AWARD_SETTINGS } from './applications';
+import { calculateApplicationIncentives } from './scoring';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 /**
@@ -64,7 +65,7 @@ export async function fetchAllApplicationsForAdmin() {
 
   const { data, error } = await supabase
     .from('applications')
-    .select('*')
+    .select('*, achievements(*)')
     .order('updated_at', { ascending: false });
 
   if (error) {
@@ -261,6 +262,8 @@ export function exportMasterCsv(applications = []) {
     'Verified Cat F',
     'Verified Cat G',
     'Verified RPI',
+    'Claimed Incentive (INR)',
+    'Verified Incentive (INR)',
     'Reviewed By',
     'Submitted At',
     'Reviewed At',
@@ -270,6 +273,7 @@ export function exportMasterCsv(applications = []) {
     const c = app.claimed_category_totals || {};
     const v = app.verified_category_totals || {};
     const verifiedCatA = getVerifiedCatA(app);
+    const incentives = calculateApplicationIncentives(app.achievements || []);
 
     return [
       app.id || '',
@@ -299,6 +303,8 @@ export function exportMasterCsv(applications = []) {
       app.status === 'completed' ? v.F ?? 0 : '',
       app.status === 'completed' ? v.G ?? 0 : '',
       app.status === 'completed' ? app.verified_rpi ?? 0 : '',
+      incentives.claimedTotal,
+      app.status === 'completed' ? incentives.verifiedTotal : '',
       app.reviewed_by || '',
       app.submitted_at || '',
       app.reviewed_at || '',
