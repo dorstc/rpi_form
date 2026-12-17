@@ -238,7 +238,7 @@ export default function ApplyPage() {
 
       if (savingInFlightRef.current) {
         queuedSaveRef.current = { appSnapshot, entriesSnapshot };
-        return;
+        return true;
       }
 
       savingInFlightRef.current = true;
@@ -294,18 +294,19 @@ export default function ApplyPage() {
           message: result.source === 'local' ? 'Saved locally' : 'Draft saved',
         });
         showQuietToast('Draft saved');
+        return true;
       } catch (err) {
         setSaveState({
           status: 'error',
           message: err.message || 'Save failed',
         });
+        throw err;
       } finally {
         savingInFlightRef.current = false;
         if (queuedSaveRef.current) {
           const next = queuedSaveRef.current;
           queuedSaveRef.current = null;
-          // Ensure latest application.id is carried into queued save
-          performSaveDraft(
+          await performSaveDraft(
             {
               ...next.appSnapshot,
               id: applicationRef.current?.id || next.appSnapshot.id,
@@ -335,7 +336,7 @@ export default function ApplyPage() {
 
     setSaveState({ status: 'saving', message: 'Saving…' });
     autoSaveTimerRef.current = setTimeout(() => {
-      performSaveDraft(application, entries);
+      performSaveDraft(application, entries).catch(() => {});
     }, 1000);
 
     return () => {
@@ -348,7 +349,7 @@ export default function ApplyPage() {
     setApplication((prev) => ({ ...prev, [field]: value }));
   }
 
-  function upsertEntryAndSaveNow(entryPayload) {
+  async function upsertEntryAndSaveNow(entryPayload) {
     if (isReadOnly) return;
     const resolvedId = resolveMappedId(entryPayload.id);
     const normalizedPayload = { ...entryPayload, id: resolvedId };
@@ -365,18 +366,18 @@ export default function ApplyPage() {
     skipNextAutoSaveRef.current = true;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     setEntries(nextList);
-    performSaveDraft(applicationRef.current, nextList);
+    await performSaveDraft(applicationRef.current, nextList);
   }
 
-  function handleSaveEntry(entryPayload) {
-    upsertEntryAndSaveNow(entryPayload);
+  async function handleSaveEntry(entryPayload) {
+    await upsertEntryAndSaveNow(entryPayload);
   }
 
-  function handleAutoSaveEvidence(entryPayload) {
-    upsertEntryAndSaveNow(entryPayload);
+  async function handleAutoSaveEvidence(entryPayload) {
+    await upsertEntryAndSaveNow(entryPayload);
   }
 
-  function handleDeleteEntry(entryId) {
+  async function handleDeleteEntry(entryId) {
     if (isReadOnly) return;
     const resolvedId = resolveMappedId(entryId);
     const nextList = entriesRef.current.filter(
@@ -385,7 +386,11 @@ export default function ApplyPage() {
     skipNextAutoSaveRef.current = true;
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     setEntries(nextList);
-    performSaveDraft(applicationRef.current, nextList);
+    try {
+      await performSaveDraft(applicationRef.current, nextList);
+    } catch (err) {
+      setPageError(err.message || 'Could not delete entry.');
+    }
   }
 
   function validateBeforeSubmit() {

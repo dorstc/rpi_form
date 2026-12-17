@@ -394,22 +394,24 @@ export default function AddEntryDrawer({
       }
       const nextFiles = [...files, ...uploadedBatch];
       setFiles(nextFiles);
-      setUploadStatusText('');
       if (onAutoSave) {
-        onAutoSave(
+        setUploadStatusText('Saving uploaded file to draft…');
+        await onAutoSave(
           buildEntryPayload({ nextFiles, nextLinks: links, allowFallbackTitle: true })
         );
         setAutoSavedNotice(true);
       }
+      setUploadStatusText('');
     } catch (err) {
-      setErrorMsg(err.message || 'File upload failed.');
+      setErrorMsg(err.message || 'File upload or draft save failed.');
+      setAutoSavedNotice(false);
       setUploadStatusText('');
     } finally {
       setUploadingFiles(false);
     }
   }
 
-  function handleAddLink() {
+  async function handleAddLink() {
     setErrorMsg('');
     const trimmed = newLinkUrl.trim();
     if (!trimmed) return;
@@ -430,36 +432,49 @@ export default function AddEntryDrawer({
     setNewLinkUrl('');
     setNewLinkLabel('');
     if (onAutoSave) {
-      onAutoSave(
-        buildEntryPayload({ nextFiles: files, nextLinks, allowFallbackTitle: true })
-      );
-      setAutoSavedNotice(true);
+      try {
+        await onAutoSave(
+          buildEntryPayload({ nextFiles: files, nextLinks, allowFallbackTitle: true })
+        );
+        setAutoSavedNotice(true);
+      } catch (err) {
+        setErrorMsg(err.message || 'Could not save hyperlink to draft.');
+        setAutoSavedNotice(false);
+      }
     }
   }
 
-  function handleRemoveFile(index) {
+  async function handleRemoveFile(index) {
     const nextFiles = files.filter((_, idx) => idx !== index);
     setFiles(nextFiles);
     if (onAutoSave && (nextFiles.length > 0 || links.length > 0)) {
-      onAutoSave(
-        buildEntryPayload({ nextFiles, nextLinks: links, allowFallbackTitle: true })
-      );
-      setAutoSavedNotice(true);
+      try {
+        await onAutoSave(
+          buildEntryPayload({ nextFiles, nextLinks: links, allowFallbackTitle: true })
+        );
+        setAutoSavedNotice(true);
+      } catch (err) {
+        setErrorMsg(err.message || 'Could not update draft files.');
+      }
     }
   }
 
-  function handleRemoveLink(index) {
+  async function handleRemoveLink(index) {
     const nextLinks = links.filter((_, idx) => idx !== index);
     setLinks(nextLinks);
     if (onAutoSave && (files.length > 0 || nextLinks.length > 0)) {
-      onAutoSave(
-        buildEntryPayload({ nextFiles: files, nextLinks, allowFallbackTitle: true })
-      );
-      setAutoSavedNotice(true);
+      try {
+        await onAutoSave(
+          buildEntryPayload({ nextFiles: files, nextLinks, allowFallbackTitle: true })
+        );
+        setAutoSavedNotice(true);
+      } catch (err) {
+        setErrorMsg(err.message || 'Could not update draft links.');
+      }
     }
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setErrorMsg('');
 
@@ -509,8 +524,18 @@ export default function AddEntryDrawer({
       allowFallbackTitle: false,
     });
 
-    onSave(entryPayload);
-    onClose();
+    try {
+      setUploadingFiles(true);
+      setUploadStatusText('Saving entry…');
+      await onSave(entryPayload);
+      setUploadStatusText('');
+      onClose();
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not save entry to database.');
+      setUploadStatusText('');
+    } finally {
+      setUploadingFiles(false);
+    }
   }
 
   const leadChecked = isFirstAuthor || isCorrespondingAuthor;
