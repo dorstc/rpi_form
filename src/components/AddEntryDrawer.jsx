@@ -639,7 +639,7 @@ export default function AddEntryDrawer({
                     <span className="text-rose-600">*</span>
                   </label>
                   <p className="text-[11px] text-slate-500">
-                    Determines Research Award score and Q1–Q4 Monetary Incentive share.
+                    Specify the total number of authors and your authorship role.
                   </p>
                 </div>
                 <input
@@ -723,8 +723,7 @@ export default function AddEntryDrawer({
               {parsedTotalAuthors >= 3 && isCoAuthor && (
                 <div className="rounded-md border border-slate-200 bg-[#FAFAFA] px-3 py-2.5 text-xs space-y-1.5">
                   <p className="font-medium text-slate-700">
-                    For 30% co-author pool division: are the First Author and
-                    Corresponding Author the same person?
+                    Are the First Author and Corresponding Author the same person?
                   </p>
                   <div className="flex gap-4">
                     <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
@@ -751,33 +750,6 @@ export default function AddEntryDrawer({
                   </div>
                 </div>
               )}
-
-              {journalAssessment && (
-                <div className="grid grid-cols-1 gap-2 rounded-md border border-slate-200 bg-[#FAFAFA] p-3 text-xs sm:grid-cols-2">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Research Award Score
-                    </p>
-                    <p className="mt-0.5 tabular-nums font-semibold text-navy-800">
-                      {journalAssessment.awardPoints} pts
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      {journalAssessment.awardReason}
-                    </p>
-                  </div>
-                  <div className="border-t border-slate-200 pt-2 sm:border-t-0 sm:border-l sm:pl-3 sm:pt-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      Monetary Incentive
-                    </p>
-                    <p className="mt-0.5 tabular-nums font-semibold text-slate-900">
-                      ₹{journalAssessment.incentiveAmount.toLocaleString('en-IN')}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      {journalAssessment.incentiveReason}
-                    </p>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -790,35 +762,32 @@ export default function AddEntryDrawer({
                 </label>
                 {subSpec?.equalForAllAuthors && (
                   <span className="text-[11px] text-slate-500">
-                    Equal points ({subSpec.P1} pts) for all authors
+                    Applies to all authors
                   </span>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  { code: 'P1', label: 'First / Corresponding (P1)', pts: subSpec?.P1 },
-                  { code: 'P2', label: 'Co-Author (P2)', pts: subSpec?.P2 },
+                  { code: 'P1', label: 'First / Corresponding (P1)' },
+                  { code: 'P2', label: 'Co-Author (P2)' },
                 ].map((opt) => (
                   <label
                     key={opt.code}
-                    className={`flex items-center justify-between rounded-md border px-3 py-2 text-xs cursor-pointer ${
+                    className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs cursor-pointer ${
                       authorRole === opt.code
                         ? 'border-navy-800 bg-navy-50 text-navy-900 font-medium'
                         : 'border-slate-200 bg-white text-slate-700'
                     }`}
                   >
-                    <span className="flex items-center gap-2">
-                      <input
-                        type="radio"
-                        name="authorRole"
-                        value={opt.code}
-                        checked={authorRole === opt.code}
-                        onChange={() => setAuthorRole(opt.code)}
-                        className="accent-navy-800"
-                      />
-                      {opt.label}
-                    </span>
-                    <span className="tabular-nums font-semibold">{opt.pts}</span>
+                    <input
+                      type="radio"
+                      name="authorRole"
+                      value={opt.code}
+                      checked={authorRole === opt.code}
+                      onChange={() => setAuthorRole(opt.code)}
+                      className="accent-navy-800"
+                    />
+                    <span>{opt.label}</span>
                   </label>
                 ))}
               </div>
@@ -880,9 +849,7 @@ export default function AddEntryDrawer({
                 </strong>{' '}
                 ·{' '}
                 <span className="font-medium text-navy-800">
-                  {fundingCalc?.slabCode
-                    ? `${fundingCalc.label} (${fundingCalc.points} pts)`
-                    : fundingCalc?.label}
+                  {fundingCalc?.label}
                 </span>
               </p>
             </div>
@@ -897,26 +864,21 @@ export default function AddEntryDrawer({
                 {['PI', 'CO_PI'].map((roleKey) => (
                   <label
                     key={roleKey}
-                    className={`flex items-center justify-between rounded-md border px-3 py-2 text-xs cursor-pointer ${
+                    className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs cursor-pointer ${
                       projectRole === roleKey
                         ? 'border-navy-800 bg-navy-50 text-navy-900 font-medium'
                         : 'border-slate-200 bg-white text-slate-700'
                     }`}
                   >
-                    <span className="flex items-center gap-2">
-                      <input
-                        type="radio"
-                        name="projectRoleNonSlab"
-                        value={roleKey}
-                        checked={projectRole === roleKey}
-                        onChange={() => setProjectRole(roleKey)}
-                        className="accent-navy-800"
-                      />
-                      {roleKey === 'PI' ? 'PI' : 'Co-PI'}
-                    </span>
-                    <span className="tabular-nums font-semibold">
-                      {subSpec?.[roleKey]}
-                    </span>
+                    <input
+                      type="radio"
+                      name="projectRoleNonSlab"
+                      value={roleKey}
+                      checked={projectRole === roleKey}
+                      onChange={() => setProjectRole(roleKey)}
+                      className="accent-navy-800"
+                    />
+                    <span>{roleKey === 'PI' ? 'PI' : 'Co-PI'}</span>
                   </label>
                 ))}
               </div>
@@ -928,22 +890,16 @@ export default function AddEntryDrawer({
               <label className="block text-xs font-medium text-slate-700">
                 Consultancy Amount Received (₹) *
               </label>
-              <div className="flex items-center gap-4">
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={amountReceived}
-                  onChange={(e) => setAmountReceived(e.target.value)}
-                  placeholder="28000"
-                  className="w-44 rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
-                  required
-                />
-                <span className="text-xs text-slate-600 tabular-nums">
-                  {Math.floor((Number(amountReceived) || 0) / 5000)} × ₹5,000 slabs ={' '}
-                  <strong className="text-navy-800">{consultancyPoints} pts</strong>
-                </span>
-              </div>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={amountReceived}
+                onChange={(e) => setAmountReceived(e.target.value)}
+                placeholder="28000"
+                className="w-48 rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
+                required
+              />
             </div>
           )}
 
@@ -1125,28 +1081,7 @@ export default function AddEntryDrawer({
             />
           </div>
 
-          <div className="sticky bottom-0 -mx-6 -mb-5 flex items-center justify-between border-t border-slate-200 bg-white px-6 py-4">
-            <div className="flex items-center gap-5">
-              <div>
-                <p className="text-[11px] uppercase tracking-wider text-slate-500">
-                  Award Score
-                </p>
-                <p className="tabular-nums text-lg font-semibold text-navy-800">
-                  {computedPoints} pts
-                </p>
-              </div>
-              {isJournalPaper && journalAssessment && (
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider text-slate-500">
-                    Incentive
-                  </p>
-                  <p className="tabular-nums text-lg font-semibold text-slate-900">
-                    ₹{journalAssessment.incentiveAmount.toLocaleString('en-IN')}
-                  </p>
-                </div>
-              )}
-            </div>
-
+          <div className="sticky bottom-0 -mx-6 -mb-5 flex items-center justify-end border-t border-slate-200 bg-white px-6 py-4">
             <div className="flex items-center gap-2">
               <button
                 type="button"

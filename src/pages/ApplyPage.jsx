@@ -23,41 +23,9 @@ import {
   CATEGORIES,
   SCORING_LOOKUP,
   TRACKS,
-  calculateApplicationIncentives,
-  calculateRPIGrantBreakdown,
   getActiveCategoriesForTrack,
-  getEntryAssessment,
   getSubcategoriesForTrack,
-  isJournalSubcategory,
 } from '../lib/scoring';
-
-function formatRuleBadge(category, sub) {
-  if (category === 'A') {
-    if (isJournalSubcategory(sub.code)) {
-      return `Lead: ${sub.P1} pts · Co-author: ${sub.P2} pts · Incentive: ₹${(
-        sub.incentive || 0
-      ).toLocaleString('en-IN')}`;
-    }
-    return sub.equalForAllAuthors
-      ? `${sub.P1} pts (all authors)`
-      : `P1: ${sub.P1} · P2: ${sub.P2}`;
-  }
-  if (category === 'B') {
-    return sub.PI === sub.CO_PI
-      ? `${sub.PI} pts`
-      : `PI: ${sub.PI} · Co-PI: ${sub.CO_PI}`;
-  }
-  if (category === 'C') {
-    return sub.isFormula ? 'FLOOR(amount / 5000) × 5' : `${sub.points} pts`;
-  }
-  if (category === 'D' || category === 'G') {
-    return `${sub.points} pts`;
-  }
-  if (category === 'E' || category === 'F') {
-    return `${sub.faculty} pts (Faculty only)`;
-  }
-  return '';
-}
 
 export default function ApplyPage() {
   const { user } = useAuth();
@@ -197,16 +165,6 @@ export default function ApplyPage() {
       setActiveSection('profile');
     }
   }, [sectionOrder, activeSection]);
-
-  const rpiBreakdown = useMemo(
-    () => calculateRPIGrantBreakdown(entries, application.track),
-    [entries, application.track]
-  );
-
-  const incentiveSummary = useMemo(
-    () => calculateApplicationIncentives(entries),
-    [entries]
-  );
 
   const incompatibleEntries = useMemo(() => {
     return entries.filter((entry) => {
@@ -460,11 +418,6 @@ export default function ApplyPage() {
     );
   }
 
-  const applicableBenchmark =
-    application.track === TRACKS.FACULTY
-      ? settings.min_rpi_dept_faculty
-      : settings.min_rpi_dept_scholar;
-
   const currentIdx = sectionOrder.indexOf(activeSection);
   const prevSection = currentIdx > 0 ? sectionOrder[currentIdx - 1] : null;
   const nextSection =
@@ -544,7 +497,6 @@ export default function ApplyPage() {
               {activeCategories.map((code) => {
                 const cat = CATEGORIES[code];
                 const count = entries.filter((e) => e.category === code).length;
-                const rawPts = rpiBreakdown.categoryTotals[code] || 0;
                 const active = activeSection === code;
 
                 return (
@@ -566,7 +518,7 @@ export default function ApplyPage() {
                         active ? 'text-gold-400' : 'text-slate-400'
                       }`}
                     >
-                      {count > 0 ? `${rawPts} pts` : '0'}
+                      {count}
                     </span>
                   </button>
                 );
@@ -589,7 +541,7 @@ export default function ApplyPage() {
                     activeSection === 'review' ? 'text-gold-400' : 'text-slate-500'
                   }`}
                 >
-                  {rpiBreakdown.rpi.toFixed(2)}
+                  {entries.length}
                 </span>
               </button>
             </nav>
@@ -892,13 +844,11 @@ export default function ApplyPage() {
                       {CATEGORIES[activeSection]?.overlapNote}
                     </p>
                   </div>
-                  <div className="text-right text-xs">
-                    <span className="text-slate-500">
-                      Weight {CATEGORIES[activeSection]?.weightLabel} ·{' '}
-                    </span>
-                    <span className="tabular-nums font-semibold text-navy-800">
-                      {rpiBreakdown.categoryTotals[activeSection] || 0} raw pts
-                    </span>
+                  <div className="text-right text-xs tabular-nums text-slate-500">
+                    {entries.filter((e) => e.category === activeSection).length}{' '}
+                    {entries.filter((e) => e.category === activeSection).length === 1
+                      ? 'entry'
+                      : 'entries'}
                   </div>
                 </div>
 
@@ -915,10 +865,6 @@ export default function ApplyPage() {
                         (e) =>
                           e.category === activeSection && e.subcategory === sub.code
                       );
-                      const subPoints = subEntries.reduce(
-                        (sum, item) => sum + (Number(item.claimed_points) || 0),
-                        0
-                      );
 
                       return (
                         <div key={sub.code} className="py-4 first:pt-0 last:pb-0">
@@ -928,12 +874,11 @@ export default function ApplyPage() {
                                 {sub.label}
                               </p>
                               <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                                {formatRuleBadge(activeSection, sub)}
                                 {subEntries.length > 0
-                                  ? ` · ${subEntries.length} ${
+                                  ? `${subEntries.length} ${
                                       subEntries.length === 1 ? 'entry' : 'entries'
-                                    } (${subPoints} pts)`
-                                  : ' · Optional — no entries added'}
+                                    } added`
+                                  : 'Optional — no entries added'}
                               </p>
                             </div>
 
@@ -957,9 +902,7 @@ export default function ApplyPage() {
 
                           {subEntries.length > 0 && (
                             <ul className="mt-3 space-y-2 border-l-2 border-slate-200 pl-3.5">
-                              {subEntries.map((entry) => {
-                                const entryAssessment = getEntryAssessment(entry);
-                                return (
+                              {subEntries.map((entry) => (
                                 <li
                                   key={entry.id}
                                   className="flex items-start justify-between gap-4 py-1 text-xs"
@@ -967,17 +910,6 @@ export default function ApplyPage() {
                                   <div className="min-w-0 flex-1 space-y-1">
                                     <p className="font-medium text-slate-900">
                                       {entry.title}
-                                      <span className="ml-2 tabular-nums font-semibold text-navy-800">
-                                        {entry.claimed_points} pts
-                                      </span>
-                                      {entryAssessment.isJournal && (
-                                        <span className="ml-2 tabular-nums text-[11px] font-medium text-slate-600">
-                                          · Incentive: ₹
-                                          {entryAssessment.incentiveAmount.toLocaleString(
-                                            'en-IN'
-                                          )}
-                                        </span>
-                                      )}
                                     </p>
                                     <p className="text-[11px] text-slate-500">
                                       {[
@@ -1074,8 +1006,7 @@ export default function ApplyPage() {
                                     </div>
                                   )}
                                 </li>
-                                );
-                              })}
+                              ))}
                             </ul>
                           )}
                         </div>
@@ -1111,41 +1042,35 @@ export default function ApplyPage() {
                   )}
                 </div>
 
-                {/* Consolidated Table */}
+                {/* Consolidated Submission Summary (No points/incentives shown to applicants) */}
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                         <th className="py-2.5 pr-4">Category</th>
-                        <th className="py-2.5 px-3 text-right">Entries</th>
-                        <th className="py-2.5 px-3 text-right">Raw</th>
-                        <th className="py-2.5 px-3 text-right">Weight</th>
-                        <th className="py-2.5 pl-3 text-right">Weighted</th>
+                        <th className="py-2.5 px-3 text-right">Submitted Entries</th>
+                        <th className="py-2.5 pl-3 text-right">Evidence Files</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {activeCategories.map((code) => {
                         const cat = CATEGORIES[code];
-                        const count = entries.filter((e) => e.category === code).length;
-                        const rawPts = rpiBreakdown.categoryTotals[code] || 0;
-                        const weightedPts = rpiBreakdown.weightedTotals[code] || 0;
+                        const catEntries = entries.filter((e) => e.category === code);
+                        const fileCount = catEntries.reduce(
+                          (sum, e) => sum + (e.files?.length || 0),
+                          0
+                        );
 
                         return (
                           <tr key={code}>
                             <td className="py-3 pr-4 font-medium text-slate-900">
                               {code}. {cat.name}
                             </td>
-                            <td className="py-3 px-3 text-right tabular-nums text-slate-600">
-                              {count}
-                            </td>
                             <td className="py-3 px-3 text-right tabular-nums text-slate-700">
-                              {rawPts}
+                              {catEntries.length}
                             </td>
-                            <td className="py-3 px-3 text-right tabular-nums text-slate-500">
-                              {cat.weightLabel}
-                            </td>
-                            <td className="py-3 pl-3 text-right tabular-nums font-medium text-slate-900">
-                              {weightedPts.toFixed(2)}
+                            <td className="py-3 pl-3 text-right tabular-nums text-slate-500">
+                              {fileCount}
                             </td>
                           </tr>
                         );
@@ -1153,73 +1078,28 @@ export default function ApplyPage() {
                     </tbody>
                     <tfoot>
                       <tr className="border-t border-slate-300 font-semibold text-slate-900">
-                        <td className="py-3 pr-4">Total Claimed RPI</td>
+                        <td className="py-3 pr-4">Total Submitted</td>
                         <td className="py-3 px-3 text-right tabular-nums">
                           {entries.length}
                         </td>
-                        <td className="py-3 px-3 text-right text-slate-400">—</td>
-                        <td className="py-3 px-3 text-right text-slate-400">—</td>
-                        <td className="py-3 pl-3 text-right tabular-nums text-base text-navy-800">
-                          {rpiBreakdown.rpi.toFixed(2)}
+                        <td className="py-3 pl-3 text-right tabular-nums">
+                          {entries.reduce((sum, e) => sum + (e.files?.length || 0), 0)}
                         </td>
                       </tr>
                     </tfoot>
                   </table>
                 </div>
 
-                <p className="text-xs text-slate-500 tabular-nums">
-                  Qualification benchmark ({application.track}):{' '}
-                  <strong className="text-slate-700">{applicableBenchmark} RPI</strong> ·{' '}
-                  {rpiBreakdown.rpi >= applicableBenchmark
-                    ? 'Meets benchmark'
-                    : 'Below benchmark'}
-                </p>
-
-                {entries.length === 0 && (
+                {entries.length === 0 ? (
                   <p className="text-xs italic text-slate-500">
-                    Optional — no achievement entries added. Claimed RPI will be
-                    submitted as 0.00.
+                    Optional — no achievement entries added. You may still submit
+                    your application or return to Categories A–G to add entries.
                   </p>
-                )}
-
-                {/* Monetary Incentives Summary (Q1–Q4 Journals) */}
-                {incentiveSummary.items.length > 0 && (
-                  <div className="border-t border-slate-200 pt-5 space-y-3">
-                    <div className="flex items-baseline justify-between">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        Publication Monetary Incentives (Q1–Q4 Journals)
-                      </h3>
-                      <span className="tabular-nums text-xs font-semibold text-slate-900">
-                        Total: ₹{incentiveSummary.claimedTotal.toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
-                            <th className="py-2 pr-3">Journal Paper</th>
-                            <th className="py-2 px-3">Basis &amp; Reasoning</th>
-                            <th className="py-2 pl-3 text-right">Claimed (₹)</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200">
-                          {incentiveSummary.items.map((item) => (
-                            <tr key={item.id}>
-                              <td className="py-2.5 pr-3 font-medium text-slate-900">
-                                {item.title}
-                              </td>
-                              <td className="py-2.5 px-3 text-[11px] text-slate-600">
-                                {item.claimedReason}
-                              </td>
-                              <td className="py-2.5 pl-3 text-right tabular-nums font-medium text-slate-900">
-                                ₹{item.claimedAmount.toLocaleString('en-IN')}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">
+                    Scores and applicable publication incentives are calculated and
+                    verified by the Research Awards Committee during review.
+                  </p>
                 )}
 
                 {/* Declaration */}
@@ -1320,9 +1200,9 @@ export default function ApplyPage() {
             </span>
             <span className="h-4 w-px bg-slate-200" />
             <span className="tabular-nums text-slate-700">
-              Live RPI:{' '}
+              Entries:{' '}
               <strong className="font-semibold text-navy-800">
-                {rpiBreakdown.rpi.toFixed(2)}
+                {entries.length}
               </strong>
             </span>
           </div>
