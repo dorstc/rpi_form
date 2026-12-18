@@ -51,6 +51,14 @@ const COLLABORATION_TYPES = [
   'Other',
 ];
 
+const ASSESSMENT_MIN_DATE = '2025-12-01';
+const ASSESSMENT_MAX_DATE = '2026-11-30';
+
+function isValidAssessmentDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
+  return value >= ASSESSMENT_MIN_DATE && value <= ASSESSMENT_MAX_DATE;
+}
+
 function isValidHttpUrl(value) {
   try {
     const u = new URL(value.trim());
@@ -93,6 +101,8 @@ export default function AddEntryDrawer({
   const isBookOrChapter = isBook || isBookChapter;
   const isProjectSlab =
     category === 'B' && PROJECT_SLAB_CODES.includes(subcategory);
+  const isProjectSubmission =
+    category === 'B' && subcategory === 'PROJECT_SUBMISSION';
   const isGrantedPatent = category === 'C' && subcategory === 'GRANTED_PATENT';
   const isFiledPatent = category === 'C' && subcategory === 'FILED_PATENT';
   const isPatent = isGrantedPatent || isFiledPatent;
@@ -123,8 +133,8 @@ export default function AddEntryDrawer({
       subcategory
     );
 
-  const minDate = settings?.assessment_start || '2025-12-01';
-  const maxDate = settings?.assessment_end || '2026-11-30';
+  const minDate = ASSESSMENT_MIN_DATE;
+  const maxDate = ASSESSMENT_MAX_DATE;
 
   const [title, setTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
@@ -162,6 +172,7 @@ export default function AddEntryDrawer({
   const [eventRole, setEventRole] = useState('');
   const [grantPurpose, setGrantPurpose] = useState('');
   const [organizedBy, setOrganizedBy] = useState('');
+  const [submittedAgency, setSubmittedAgency] = useState('');
   const [exatUrl, setExatUrl] = useState('');
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState([]);
@@ -295,6 +306,7 @@ export default function AddEntryDrawer({
       setEventRole(meta.event_role || '');
       setGrantPurpose(meta.grant_purpose || '');
       setOrganizedBy(meta.organized_by || '');
+      setSubmittedAgency(meta.submitted_agency || '');
       setExatUrl(initialEntry.exat_url || '');
       setFiles(Array.isArray(initialEntry.files) ? initialEntry.files : []);
       setLinks(Array.isArray(initialEntry.links) ? initialEntry.links : []);
@@ -332,6 +344,7 @@ export default function AddEntryDrawer({
       setEventRole('');
       setGrantPurpose('');
       setOrganizedBy('');
+      setSubmittedAgency('');
       setExatUrl('');
       setFiles([]);
       setLinks([]);
@@ -508,7 +521,9 @@ export default function AddEntryDrawer({
       const normalizedScholars = nextPhdScholars.map((item, idx) => ({
         index: idx + 1,
         scholar_name: (item.scholar_name || '').trim(),
-        defence_date: item.defence_date || null,
+        defence_date: isValidAssessmentDate(item.defence_date)
+          ? item.defence_date
+          : null,
         exat_url: (item.exat_url || '').trim() || null,
         files: Array.isArray(item.files) ? item.files : [],
         links: Array.isArray(item.links) ? item.links : [],
@@ -593,7 +608,7 @@ export default function AddEntryDrawer({
       category,
       subcategory: effectiveSubcategory,
       title: resolvedTitle,
-      event_date: eventDate || null,
+      event_date: isValidAssessmentDate(eventDate) ? eventDate : null,
       author_role:
         category === 'A'
           ? isJournalPaper
@@ -652,6 +667,11 @@ export default function AddEntryDrawer({
         ...(isPaperPresentation
           ? {
               organized_by: organizedBy.trim(),
+            }
+          : {}),
+        ...(isProjectSubmission
+          ? {
+              submitted_agency: submittedAgency.trim(),
             }
           : {}),
         annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
@@ -1005,13 +1025,9 @@ export default function AddEntryDrawer({
           setErrorMsg(`${label}: Enter Name of Scholar.`);
           return;
         }
-        if (!s.defence_date) {
-          setErrorMsg(`${label}: Select Date of Defence.`);
-          return;
-        }
-        if (s.defence_date < minDate || s.defence_date > maxDate) {
+        if (!s.defence_date || !isValidAssessmentDate(s.defence_date)) {
           setErrorMsg(
-            `${label}: Date of Defence must be between ${minDate} and ${maxDate}.`
+            `${label}: Date of Defence must be between 01-12-2025 and 30-11-2026.`
           );
           return;
         }
@@ -1070,13 +1086,20 @@ export default function AddEntryDrawer({
           ? 'Enter the Name of Grant/Fund Received.'
           : isPaperPresentation
           ? 'Enter the Name of Event.'
+          : isProjectSubmission
+          ? 'Enter the Title of Project.'
           : 'Enter an achievement title or citation.'
       );
       return;
     }
 
-    if (eventDate && (eventDate < minDate || eventDate > maxDate)) {
-      setErrorMsg(`Date must be between ${minDate} and ${maxDate}.`);
+    if (!eventDate) {
+      setErrorMsg('Select a date between 01-12-2025 and 30-11-2026.');
+      return;
+    }
+
+    if (!isValidAssessmentDate(eventDate)) {
+      setErrorMsg('Date must be between 01-12-2025 and 30-11-2026.');
       return;
     }
 
@@ -1136,6 +1159,11 @@ export default function AddEntryDrawer({
         setErrorMsg('Enter positive sanctioned amount and duration (years).');
         return;
       }
+    }
+
+    if (isProjectSubmission && !submittedAgency.trim()) {
+      setErrorMsg('Enter the Agency to which submitted.');
+      return;
     }
 
     if (isConsultancy) {
@@ -1322,6 +1350,8 @@ export default function AddEntryDrawer({
                     ? 'Name of Grant/Fund Received'
                     : isPaperPresentation
                     ? 'Name of Event'
+                    : isProjectSubmission
+                    ? 'Title of Project'
                     : 'Title / Citation'}{' '}
                   {isVacancyEntry ? (
                     <span className="text-slate-400">(optional)</span>
@@ -1358,6 +1388,8 @@ export default function AddEntryDrawer({
                       ? 'Enter name of grant / fund received'
                       : isPaperPresentation
                       ? 'Enter name of conference / event'
+                      : isProjectSubmission
+                      ? 'Enter title of project'
                       : 'Paper, project, patent, or award title'
                   }
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
@@ -1389,18 +1421,39 @@ export default function AddEntryDrawer({
                     ? 'Date of Funding'
                     : isEventOrganized || isPaperPresentation
                     ? 'Date of Event'
-                    : 'Date'}
+                    : isProjectSlab
+                    ? 'Sanctioned Date'
+                    : isProjectSubmission
+                    ? 'Date of Submission'
+                    : 'Date'} <span className="text-rose-600">*</span>
                 </label>
                 <input
                   type="date"
                   min={minDate}
                   max={maxDate}
                   value={eventDate}
-                  onChange={(e) => setEventDate(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEventDate(val);
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(val) && Number(val.slice(0, 4)) >= 1000) {
+                      if (!isValidAssessmentDate(val)) {
+                        setErrorMsg('Date must be between 01-12-2025 and 30-11-2026.');
+                      } else if (errorMsg.includes('01-12-2025 and 30-11-2026')) {
+                        setErrorMsg('');
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    if (eventDate && !isValidAssessmentDate(eventDate)) {
+                      setEventDate('');
+                      setErrorMsg('Date must be between 01-12-2025 and 30-11-2026.');
+                    }
+                  }}
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
                 />
                 <p className="mt-1 text-[11px] text-slate-400">
-                  {minDate} to {maxDate}
+                  01-12-2025 to 30-11-2026
                 </p>
               </div>
             </div>
@@ -1709,36 +1762,52 @@ export default function AddEntryDrawer({
             </p>
           )}
 
-          {category === 'B' && subcategory === 'PROJECT_SUBMISSION' && (
-            <div className="border-t border-slate-200 pt-4 space-y-2">
-              <label className="block text-xs font-medium text-slate-700">
-                Investigator Role
-              </label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {['PI', 'CO_PI'].map((roleKey) => (
-                  <label
-                    key={roleKey}
-                    className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs cursor-pointer ${
-                      projectRole === roleKey
-                        ? 'border-navy-800 bg-navy-50 text-navy-900 font-medium'
-                        : 'border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="projectRoleNonSlab"
-                      value={roleKey}
-                      checked={projectRole === roleKey}
-                      onChange={() => setProjectRole(roleKey)}
-                      className="accent-navy-800"
-                    />
-                    <span>
-                      {roleKey === 'PI'
-                        ? 'Principal Investigator (PI)'
-                        : 'Co-Principal Investigator (Co-PI)'}
-                    </span>
-                  </label>
-                ))}
+          {isProjectSubmission && (
+            <div className="border-t border-slate-200 pt-4 space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Agency to which submitted <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={submittedAgency}
+                  onChange={(e) => setSubmittedAgency(e.target.value)}
+                  placeholder="e.g., DST, SERB, ICSSR, UGC, DBT"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Investigator Role
+                </label>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {['PI', 'CO_PI'].map((roleKey) => (
+                    <label
+                      key={roleKey}
+                      className={`flex items-center gap-2 rounded-md border px-3 py-2 text-xs cursor-pointer ${
+                        projectRole === roleKey
+                          ? 'border-navy-800 bg-navy-50 text-navy-900 font-medium'
+                          : 'border-slate-200 bg-white text-slate-700'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="projectRoleNonSlab"
+                        value={roleKey}
+                        checked={projectRole === roleKey}
+                        onChange={() => setProjectRole(roleKey)}
+                        className="accent-navy-800"
+                      />
+                      <span>
+                        {roleKey === 'PI'
+                          ? 'Principal Investigator (PI)'
+                          : 'Co-Principal Investigator (Co-PI)'}
+                      </span>
+                    </label>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -1831,18 +1900,35 @@ export default function AddEntryDrawer({
                             min={minDate}
                             max={maxDate}
                             value={scholar.defence_date}
-                            onChange={(e) =>
-                              updatePhdScholarField(
-                                idx,
-                                'defence_date',
-                                e.target.value
-                              )
-                            }
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              updatePhdScholarField(idx, 'defence_date', val);
+                              if (/^\d{4}-\d{2}-\d{2}$/.test(val) && Number(val.slice(0, 4)) >= 1000) {
+                                if (!isValidAssessmentDate(val)) {
+                                  setErrorMsg(
+                                    `Ph.D. #${idx + 1}: Date of Defence must be between 01-12-2025 and 30-11-2026.`
+                                  );
+                                } else if (errorMsg.includes('01-12-2025 and 30-11-2026')) {
+                                  setErrorMsg('');
+                                }
+                              }
+                            }}
+                            onBlur={() => {
+                              if (
+                                scholar.defence_date &&
+                                !isValidAssessmentDate(scholar.defence_date)
+                              ) {
+                                updatePhdScholarField(idx, 'defence_date', '');
+                                setErrorMsg(
+                                  `Ph.D. #${idx + 1}: Date of Defence must be between 01-12-2025 and 30-11-2026.`
+                                );
+                              }
+                            }}
                             className="w-full rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm focus:border-navy-800 focus:outline-none"
                             required
                           />
                           <p className="mt-1 text-[11px] text-slate-400">
-                            {minDate} to {maxDate}
+                            01-12-2025 to 30-11-2026
                           </p>
                         </div>
                       </div>

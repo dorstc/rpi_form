@@ -380,6 +380,25 @@ export default function ApplyPage() {
         return 'Profile: Research Guide Name is required.';
       }
     }
+    for (const entry of entries) {
+      if (!activeCategories.includes(entry.category)) continue;
+      if (
+        entry.event_date &&
+        (entry.event_date < '2025-12-01' || entry.event_date > '2026-11-30')
+      ) {
+        return `Category ${entry.category} entry "${entry.title}" has a date (${entry.event_date}) outside 01-12-2025 to 30-11-2026. Update it before submitting.`;
+      }
+      if (Array.isArray(entry.metadata?.phd_scholars)) {
+        for (const s of entry.metadata.phd_scholars) {
+          if (
+            s?.defence_date &&
+            (s.defence_date < '2025-12-01' || s.defence_date > '2026-11-30')
+          ) {
+            return `Category D entry "${entry.title}" has a Date of Defence (${s.defence_date}) outside 01-12-2025 to 30-11-2026. Update it before submitting.`;
+          }
+        }
+      }
+    }
     if (!application.declaration_accepted) {
       return 'Accept the declaration checkbox before submitting.';
     }
@@ -1221,6 +1240,9 @@ export default function ApplyPage() {
                                               : null,
                                             entry.metadata?.organized_by
                                               ? `Organized by: ${entry.metadata.organized_by}`
+                                              : null,
+                                            entry.metadata?.submitted_agency
+                                              ? `Agency: ${entry.metadata.submitted_agency}`
                                               : null,
                                             entry.metadata?.quantity > 1
                                               ? `n = ${entry.metadata.quantity}`

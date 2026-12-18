@@ -957,6 +957,9 @@ export default function ReviewPage() {
                                           entry.metadata?.organized_by
                                             ? `Organized by: ${entry.metadata.organized_by}`
                                             : null,
+                                          entry.metadata?.submitted_agency
+                                            ? `Agency: ${entry.metadata.submitted_agency}`
+                                            : null,
                                           !entry.metadata?.phd_scholars?.length &&
                                           entry.metadata?.quantity > 1
                                             ? `n = ${entry.metadata.quantity}`
