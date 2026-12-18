@@ -29,12 +29,7 @@ const PROJECT_SLAB_CODES = [
   'MICRO_PROJECT',
 ];
 
-const QUANTITY_SUBCATEGORIES = [
-  'GRANTED_PATENT',
-  'FILED_PATENT',
-  'TECH_TRANSFER',
-  'PHD_AWARDED',
-];
+const QUANTITY_SUBCATEGORIES = ['PHD_AWARDED'];
 
 const VACANCY_SUBCATEGORIES = [
   'PHD_VACANCY_100',
@@ -677,7 +672,7 @@ export default function AddEntryDrawer({
         annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
         ...(isQuantityBased
           ? { quantity: Math.max(1, parseInt(quantity, 10) || 1) }
-          : {}),
+          : { quantity: undefined }),
         ...(isVacancyEntry
           ? {
               total_vacancies: vacancyCalc?.totalVacancies || 0,

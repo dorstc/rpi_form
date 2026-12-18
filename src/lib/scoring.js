@@ -241,14 +241,12 @@ export const SCORING_LOOKUP = Object.freeze({
       code: 'GRANTED_PATENT',
       label: 'Granted Patent',
       points: 250,
-      supportsQuantity: true,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     FILED_PATENT: {
       code: 'FILED_PATENT',
       label: 'Filed Patent',
       points: 50,
-      supportsQuantity: true,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
     CONSULTANCY: {
@@ -263,7 +261,6 @@ export const SCORING_LOOKUP = Object.freeze({
       code: 'TECH_TRANSFER',
       label: 'Technology Transfer / Product Commercialization',
       points: 150,
-      supportsQuantity: true,
       tracks: [TRACKS.FACULTY, TRACKS.SCHOLAR],
     },
   },
