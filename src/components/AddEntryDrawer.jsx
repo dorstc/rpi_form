@@ -1618,37 +1618,6 @@ export default function AddEntryDrawer({
                   </label>
                 </div>
               </div>
-
-              {parsedTotalAuthors >= 3 && isCoAuthor && (
-                <div className="rounded-md border border-slate-200 bg-[#FAFAFA] px-3 py-2.5 text-xs space-y-1.5">
-                  <p className="font-medium text-slate-700">
-                    Are the First Author and Corresponding Author the same person?
-                  </p>
-                  <div className="flex gap-4">
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
-                      <input
-                        type="radio"
-                        name="sameFirstCorr"
-                        checked={!firstAndCorrespondingSame}
-                        onChange={() => setFirstAndCorrespondingSame(false)}
-                        className="accent-navy-800"
-                      />
-                      No ({Math.max(1, parsedTotalAuthors - 2)} co-author
-                      {Math.max(1, parsedTotalAuthors - 2) === 1 ? '' : 's'})
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-slate-700">
-                      <input
-                        type="radio"
-                        name="sameFirstCorr"
-                        checked={firstAndCorrespondingSame}
-                        onChange={() => setFirstAndCorrespondingSame(true)}
-                        className="accent-navy-800"
-                      />
-                      Yes ({Math.max(1, parsedTotalAuthors - 1)} co-authors)
-                    </label>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
