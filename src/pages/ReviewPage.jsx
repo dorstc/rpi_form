@@ -925,6 +925,32 @@ export default function ReviewPage() {
                                           entry.metadata?.client_name
                                             ? `Client: ${entry.metadata.client_name}`
                                             : null,
+                                          entry.metadata?.awarded_by
+                                            ? `Awarded by: ${entry.metadata.awarded_by}`
+                                            : null,
+                                          entry.metadata?.editorial_role
+                                            ? `Role: ${entry.metadata.editorial_role}`
+                                            : null,
+                                          entry.metadata?.collaboration_type
+                                            ? `Type: ${entry.metadata.collaboration_type}`
+                                            : null,
+                                          entry.metadata?.platform_hoisted
+                                            ? `Platform: ${entry.metadata.platform_hoisted}`
+                                            : null,
+                                          entry.metadata?.funded_by
+                                            ? `Funded by: ${entry.metadata.funded_by}`
+                                            : null,
+                                          entry.metadata?.infra_amount
+                                            ? `₹${Number(
+                                                entry.metadata.infra_amount
+                                              ).toLocaleString('en-IN')}`
+                                            : null,
+                                          entry.metadata?.event_type
+                                            ? entry.metadata.event_type
+                                            : null,
+                                          entry.metadata?.event_role
+                                            ? `Role: ${entry.metadata.event_role}`
+                                            : null,
                                           !entry.metadata?.phd_scholars?.length &&
                                           entry.metadata?.quantity > 1
                                             ? `n = ${entry.metadata.quantity}`

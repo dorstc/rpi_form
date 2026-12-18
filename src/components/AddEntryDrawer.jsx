@@ -42,6 +42,15 @@ const VACANCY_SUBCATEGORIES = [
   'PHD_VACANCY_BELOW_50',
 ];
 
+const COLLABORATION_TYPES = [
+  'Formal Faculty',
+  'Scientist Exchange',
+  'Visiting Scientist',
+  'Writer-in-Residence',
+  'Collaboration in Publications',
+  'Other',
+];
+
 function isValidHttpUrl(value) {
   try {
     const u = new URL(value.trim());
@@ -92,6 +101,20 @@ export default function AddEntryDrawer({
   const isPhdAwarded = category === 'D' && subcategory === 'PHD_AWARDED';
   const isVacancyEntry =
     category === 'D' && VACANCY_SUBCATEGORIES.includes(subcategory);
+  const isCategoryEAward =
+    category === 'E' &&
+    ['AWARD_STATE', 'AWARD_NATIONAL', 'AWARD_INTERNATIONAL'].includes(
+      subcategory
+    );
+  const isEditorialReviewer =
+    category === 'E' && subcategory === 'EDITORIAL_REVIEWER';
+  const isIntlCollaboration =
+    category === 'E' && subcategory === 'INTL_COLLABORATION';
+  const isMoocNptel = category === 'F' && subcategory === 'MOOC_NPTEL';
+  const isResearchInfra =
+    category === 'F' && subcategory === 'RESEARCH_INFRA_20L';
+  const isEventOrganized =
+    category === 'F' && subcategory === 'EVENT_ORGANIZED';
 
   const minDate = settings?.assessment_start || '2025-12-01';
   const maxDate = settings?.assessment_end || '2026-11-30';
@@ -122,6 +145,14 @@ export default function AddEntryDrawer({
   const [chapterTitle, setChapterTitle] = useState('');
   const [pageNo, setPageNo] = useState('');
   const [clientName, setClientName] = useState('');
+  const [awardedBy, setAwardedBy] = useState('');
+  const [editorialRole, setEditorialRole] = useState('');
+  const [collaborationType, setCollaborationType] = useState('');
+  const [platformHoisted, setPlatformHoisted] = useState('');
+  const [fundedBy, setFundedBy] = useState('');
+  const [infraAmount, setInfraAmount] = useState('');
+  const [eventType, setEventType] = useState('');
+  const [eventRole, setEventRole] = useState('');
   const [exatUrl, setExatUrl] = useState('');
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState([]);
@@ -241,6 +272,18 @@ export default function AddEntryDrawer({
       setChapterTitle(meta.chapter_title || '');
       setPageNo(meta.page_no || '');
       setClientName(meta.client_name || '');
+      setAwardedBy(meta.awarded_by || '');
+      setEditorialRole(meta.editorial_role || '');
+      setCollaborationType(meta.collaboration_type || '');
+      setPlatformHoisted(meta.platform_hoisted || '');
+      setFundedBy(meta.funded_by || '');
+      setInfraAmount(
+        meta.infra_amount !== undefined && meta.infra_amount !== null
+          ? String(meta.infra_amount)
+          : ''
+      );
+      setEventType(meta.event_type || '');
+      setEventRole(meta.event_role || '');
       setExatUrl(initialEntry.exat_url || '');
       setFiles(Array.isArray(initialEntry.files) ? initialEntry.files : []);
       setLinks(Array.isArray(initialEntry.links) ? initialEntry.links : []);
@@ -268,6 +311,14 @@ export default function AddEntryDrawer({
       setChapterTitle('');
       setPageNo('');
       setClientName('');
+      setAwardedBy('');
+      setEditorialRole('');
+      setCollaborationType('');
+      setPlatformHoisted('');
+      setFundedBy('');
+      setInfraAmount('');
+      setEventType('');
+      setEventRole('');
       setExatUrl('');
       setFiles([]);
       setLinks([]);
@@ -561,6 +612,24 @@ export default function AddEntryDrawer({
             }
           : {}),
         ...(isConsultancy ? { client_name: clientName.trim() } : {}),
+        ...(isCategoryEAward ? { awarded_by: awardedBy.trim() } : {}),
+        ...(isEditorialReviewer ? { editorial_role: editorialRole.trim() } : {}),
+        ...(isIntlCollaboration
+          ? { collaboration_type: collaborationType }
+          : {}),
+        ...(isMoocNptel ? { platform_hoisted: platformHoisted.trim() } : {}),
+        ...(isResearchInfra
+          ? {
+              funded_by: fundedBy.trim(),
+              infra_amount: Number(infraAmount) || 0,
+            }
+          : {}),
+        ...(isEventOrganized
+          ? {
+              event_type: eventType.trim(),
+              event_role: eventRole.trim(),
+            }
+          : {}),
         annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
         ...(isQuantityBased
           ? { quantity: Math.max(1, parseInt(quantity, 10) || 1) }
@@ -961,6 +1030,18 @@ export default function AddEntryDrawer({
           ? 'Enter the Title of Patent.'
           : isConsultancy
           ? 'Enter the Name of Consultancy.'
+          : isCategoryEAward
+          ? 'Enter the Name of the Award.'
+          : isEditorialReviewer
+          ? 'Enter the Name of the Journal.'
+          : isIntlCollaboration
+          ? 'Enter the Name of Collaboration.'
+          : isMoocNptel
+          ? 'Enter the Title of the Course.'
+          : isResearchInfra
+          ? 'Enter the Source of Fund.'
+          : isEventOrganized
+          ? 'Enter the Name of the Event organized.'
           : 'Enter an achievement title or citation.'
       );
       return;
@@ -1036,6 +1117,48 @@ export default function AddEntryDrawer({
       }
       if (!(Number(amountReceived) > 0)) {
         setErrorMsg('Enter the consultancy amount received in INR.');
+        return;
+      }
+    }
+
+    if (isCategoryEAward && !awardedBy.trim()) {
+      setErrorMsg('Enter who awarded the recognition (Awarded by).');
+      return;
+    }
+
+    if (isEditorialReviewer && !editorialRole.trim()) {
+      setErrorMsg('Enter the Role played.');
+      return;
+    }
+
+    if (isIntlCollaboration && !collaborationType) {
+      setErrorMsg('Select the Type of Collaboration.');
+      return;
+    }
+
+    if (isMoocNptel && !platformHoisted.trim()) {
+      setErrorMsg('Enter the Platform hoisted.');
+      return;
+    }
+
+    if (isResearchInfra) {
+      if (!fundedBy.trim()) {
+        setErrorMsg('Enter who funded the infrastructure (Funded by).');
+        return;
+      }
+      if (!(Number(infraAmount) > 0)) {
+        setErrorMsg('Enter a valid funding Amount.');
+        return;
+      }
+    }
+
+    if (isEventOrganized) {
+      if (!eventType.trim()) {
+        setErrorMsg('Enter the Type of Event.');
+        return;
+      }
+      if (!eventRole.trim()) {
+        setErrorMsg('Enter the Role Played.');
         return;
       }
     }
@@ -1139,6 +1262,18 @@ export default function AddEntryDrawer({
                     ? 'Name of Consultancy'
                     : isVacancyEntry
                     ? 'Any details on Guideship'
+                    : isCategoryEAward
+                    ? 'Name of the Award'
+                    : isEditorialReviewer
+                    ? 'Name of the Journal'
+                    : isIntlCollaboration
+                    ? 'Name of Collaboration'
+                    : isMoocNptel
+                    ? 'Title of the Course'
+                    : isResearchInfra
+                    ? 'Source of Fund'
+                    : isEventOrganized
+                    ? 'Name of the Event organized'
                     : 'Title / Citation'}{' '}
                   {isVacancyEntry ? (
                     <span className="text-slate-400">(optional)</span>
@@ -1159,6 +1294,18 @@ export default function AddEntryDrawer({
                       ? 'Enter name of consultancy'
                       : isVacancyEntry
                       ? 'Optional details on guideship / research centre'
+                      : isCategoryEAward
+                      ? 'Enter name of the award'
+                      : isEditorialReviewer
+                      ? 'Enter Scopus / WoS journal name'
+                      : isIntlCollaboration
+                      ? 'Enter collaboration name or partner institution'
+                      : isMoocNptel
+                      ? 'Enter title of the MOOC / NPTEL course'
+                      : isResearchInfra
+                      ? 'Enter source of fund'
+                      : isEventOrganized
+                      ? 'Enter name of the event organized'
                       : 'Paper, project, patent, or award title'
                   }
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
@@ -1178,6 +1325,18 @@ export default function AddEntryDrawer({
                     ? 'Date of Consultancy'
                     : isVacancyEntry
                     ? 'As on Date'
+                    : isCategoryEAward
+                    ? 'Date of Award'
+                    : isEditorialReviewer
+                    ? 'Date of Journal Issue'
+                    : isIntlCollaboration
+                    ? 'Date of Collaboration'
+                    : isMoocNptel
+                    ? 'Date of Hoisting'
+                    : isResearchInfra
+                    ? 'Date of Funding'
+                    : isEventOrganized
+                    ? 'Date of Event'
                     : 'Date'}
                 </label>
                 <input
@@ -1904,6 +2063,139 @@ export default function AddEntryDrawer({
             </div>
           )}
 
+          {isCategoryEAward && (
+            <div className="border-t border-slate-200 pt-4">
+              <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                Awarded by <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                value={awardedBy}
+                onChange={(e) => setAwardedBy(e.target.value)}
+                placeholder="Awarding body, government agency, or society"
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                required
+              />
+            </div>
+          )}
+
+          {isEditorialReviewer && (
+            <div className="border-t border-slate-200 pt-4">
+              <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                Role played <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                value={editorialRole}
+                onChange={(e) => setEditorialRole(e.target.value)}
+                placeholder="e.g., Editor, Associate Editor, Editorial Board Member, Peer Reviewer"
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                required
+              />
+            </div>
+          )}
+
+          {isIntlCollaboration && (
+            <div className="border-t border-slate-200 pt-4">
+              <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                Type of Collaboration <span className="text-rose-600">*</span>
+              </label>
+              <select
+                value={collaborationType}
+                onChange={(e) => setCollaborationType(e.target.value)}
+                className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                required
+              >
+                <option value="">Select type of collaboration…</option>
+                {COLLABORATION_TYPES.map((typeOption) => (
+                  <option key={typeOption} value={typeOption}>
+                    {typeOption}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {isMoocNptel && (
+            <div className="border-t border-slate-200 pt-4">
+              <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                Platform hoisted <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                value={platformHoisted}
+                onChange={(e) => setPlatformHoisted(e.target.value)}
+                placeholder="e.g., SWAYAM, NPTEL, Coursera, edX"
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                required
+              />
+            </div>
+          )}
+
+          {isResearchInfra && (
+            <div className="border-t border-slate-200 pt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Funded by <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={fundedBy}
+                  onChange={(e) => setFundedBy(e.target.value)}
+                  placeholder="Funding agency / scheme / donor"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Amount (₹) <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={infraAmount}
+                  onChange={(e) => setInfraAmount(e.target.value)}
+                  placeholder="e.g., 2500000"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {isEventOrganized && (
+            <div className="border-t border-slate-200 pt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Type of Event <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={eventType}
+                  onChange={(e) => setEventType(e.target.value)}
+                  placeholder="e.g., Workshop, Conference, Seminar"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Role Played <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={eventRole}
+                  onChange={(e) => setEventRole(e.target.value)}
+                  placeholder="e.g., Coordinator, Convener"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
           {!isPhdAwarded && (
             <>
               {!isBookChapter && (
@@ -1917,6 +2209,10 @@ export default function AddEntryDrawer({
                       ? 'Particulars of Consultancy'
                       : isVacancyEntry
                       ? 'Any Particulars on Guideship'
+                      : isResearchInfra
+                      ? 'Particulars like infrastructure details'
+                      : isMoocNptel || isEventOrganized
+                      ? 'Particulars'
                       : 'Particulars (Journal / Agency / Patent No.)'}
                   </label>
                   <input
@@ -1932,6 +2228,12 @@ export default function AddEntryDrawer({
                         ? 'Scope, deliverables, or project reference'
                         : isVacancyEntry
                         ? 'Optional guideship university / approval particulars'
+                        : isResearchInfra
+                        ? 'Equipment, lab setup, or facility details'
+                        : isMoocNptel
+                        ? 'Course duration, credits, or enrollment details'
+                        : isEventOrganized
+                        ? 'Participant count, speakers, or sponsor details'
                         : 'Optional identifying details'
                     }
                     className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
