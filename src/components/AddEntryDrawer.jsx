@@ -517,6 +517,8 @@ export default function AddEntryDrawer({
       title.trim() ||
       (allowFallbackTitle
         ? `${subSpec?.label || subcategory} (Draft)`
+        : isVacancyEntry
+        ? 'Ph.D. Guide Vacancies Filled'
         : '');
 
     return {
@@ -951,7 +953,7 @@ export default function AddEntryDrawer({
       return;
     }
 
-    if (!title.trim()) {
+    if (!isVacancyEntry && !title.trim()) {
       setErrorMsg(
         isBookOrChapter
           ? 'Enter the Title of the Book.'
@@ -1135,8 +1137,14 @@ export default function AddEntryDrawer({
                     ? 'Title of Patent'
                     : isConsultancy
                     ? 'Name of Consultancy'
+                    : isVacancyEntry
+                    ? 'Any details on Guideship'
                     : 'Title / Citation'}{' '}
-                  <span className="text-rose-600">*</span>
+                  {isVacancyEntry ? (
+                    <span className="text-slate-400">(optional)</span>
+                  ) : (
+                    <span className="text-rose-600">*</span>
+                  )}
                 </label>
                 <input
                   type="text"
@@ -1149,10 +1157,12 @@ export default function AddEntryDrawer({
                       ? 'Enter patent title'
                       : isConsultancy
                       ? 'Enter name of consultancy'
+                      : isVacancyEntry
+                      ? 'Optional details on guideship / research centre'
                       : 'Paper, project, patent, or award title'
                   }
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
-                  required
+                  required={!isVacancyEntry}
                 />
               </div>
 
@@ -1166,6 +1176,8 @@ export default function AddEntryDrawer({
                     ? 'Date of Filing'
                     : isConsultancy
                     ? 'Date of Consultancy'
+                    : isVacancyEntry
+                    ? 'As on Date'
                     : 'Date'}
                 </label>
                 <input
@@ -1903,6 +1915,8 @@ export default function AddEntryDrawer({
                       ? 'Particulars (Patent No. etc.)'
                       : isConsultancy
                       ? 'Particulars of Consultancy'
+                      : isVacancyEntry
+                      ? 'Any Particulars on Guideship'
                       : 'Particulars (Journal / Agency / Patent No.)'}
                   </label>
                   <input
@@ -1916,6 +1930,8 @@ export default function AddEntryDrawer({
                         ? 'Patent number, jurisdiction, or filing reference'
                         : isConsultancy
                         ? 'Scope, deliverables, or project reference'
+                        : isVacancyEntry
+                        ? 'Optional guideship university / approval particulars'
                         : 'Optional identifying details'
                     }
                     className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
