@@ -43,6 +43,7 @@ export default function ApplyPage() {
   const [departments, setDepartments] = useState([]);
   const [application, setApplication] = useState(() => createEmptyApplication(user));
   const [entries, setEntries] = useState([]);
+  const [trackChosen, setTrackChosen] = useState(false);
 
   // Active section in the left rail: 'profile' | 'A'..'G' | 'review'
   const [activeSection, setActiveSection] = useState(() => {
@@ -122,7 +123,23 @@ export default function ApplyPage() {
         if (!mounted) return;
         setSettings(loadedSettings);
         setDepartments(loadedDepts.departments || []);
-        setApplication(loadedApp.application);
+        const loadedProfile = loadedApp.application;
+        const hasExistingProgress = Boolean(
+          loadedProfile.id &&
+            (loadedProfile.status !== 'draft' ||
+              loadedProfile.department?.trim() ||
+              loadedProfile.phone?.trim() ||
+              loadedProfile.employee_id?.trim() ||
+              loadedProfile.university_reg_no?.trim() ||
+              loadedProfile.guide_name?.trim() ||
+              loadedApp.entries.length > 0)
+        );
+        setTrackChosen(
+          hasExistingProgress &&
+            (loadedProfile.track === TRACKS.FACULTY ||
+              loadedProfile.track === TRACKS.SCHOLAR)
+        );
+        setApplication(loadedProfile);
         setEntries(loadedApp.entries);
         setSaveState({
           status: 'saved',
@@ -157,8 +174,9 @@ export default function ApplyPage() {
   }, [userId, userEmail]);
 
   const hasSelectedTrack =
-    application.track === TRACKS.FACULTY ||
-    application.track === TRACKS.SCHOLAR;
+    trackChosen &&
+    (application.track === TRACKS.FACULTY ||
+      application.track === TRACKS.SCHOLAR);
 
   const activeCategories = useMemo(
     () =>
@@ -484,6 +502,12 @@ export default function ApplyPage() {
         skipNextAutoSaveRef.current = true;
       }
       setSettings(loadedSettings);
+      if (
+        loadedApp.application.track === TRACKS.FACULTY ||
+        loadedApp.application.track === TRACKS.SCHOLAR
+      ) {
+        setTrackChosen(true);
+      }
       setApplication(loadedApp.application);
       setEntries(loadedApp.entries);
       if (loadedApp.application.status === 'draft') {
@@ -665,92 +689,96 @@ export default function ApplyPage() {
         )}
 
         <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-          {/* Left Category Rail */}
-          <aside className="w-full shrink-0 lg:sticky lg:top-20 lg:w-64">
-            <nav
-              aria-label="Application sections"
-              className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0"
-            >
-              <button
-                type="button"
-                onClick={() => setActiveSection('profile')}
-                className={`flex shrink-0 items-center justify-between rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
-                  activeSection === 'profile'
-                    ? 'bg-navy-800 font-semibold text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
+          {/* Left Category Rail (shown after selecting Faculty or Research Scholar) */}
+          {hasSelectedTrack && (
+            <aside className="w-full shrink-0 lg:sticky lg:top-20 lg:w-64">
+              <nav
+                aria-label="Application sections"
+                className="flex gap-1 overflow-x-auto pb-2 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0"
               >
-                <span>Profile &amp; Track</span>
-                <span
-                  className={`text-[11px] capitalize ${
-                    activeSection === 'profile' ? 'text-slate-200' : 'text-slate-400'
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('profile')}
+                  className={`flex shrink-0 items-center justify-between rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
+                    activeSection === 'profile'
+                      ? 'bg-navy-800 font-semibold text-white'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
-                  {hasSelectedTrack ? application.track : 'Select'}
-                </span>
-              </button>
-
-              {hasSelectedTrack && (
-                <>
-                  <div className="hidden lg:my-2 lg:border-t lg:border-slate-200 lg:block" />
-
-                  {activeCategories.map((code) => {
-                    const cat = CATEGORIES[code];
-                    const count = entries.filter((e) => e.category === code).length;
-                    const active = activeSection === code;
-
-                    return (
-                      <button
-                        key={code}
-                        type="button"
-                        onClick={() => setActiveSection(code)}
-                        className={`flex shrink-0 items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
-                          active
-                            ? 'bg-navy-800 font-semibold text-white'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                        }`}
-                      >
-                        <span className="truncate">
-                          <span className="font-semibold">{code}.</span> {cat.name}
-                        </span>
-                        <span
-                          className={`tabular-nums shrink-0 text-[11px] ${
-                            active ? 'text-gold-400' : 'text-slate-400'
-                          }`}
-                        >
-                          {count}
-                        </span>
-                      </button>
-                    );
-                  })}
-
-                  <div className="hidden lg:my-2 lg:border-t lg:border-slate-200 lg:block" />
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveSection('review')}
-                    className={`flex shrink-0 items-center justify-between rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
-                      activeSection === 'review'
-                        ? 'bg-navy-800 font-semibold text-white'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  <span>Profile &amp; Track</span>
+                  <span
+                    className={`text-[11px] capitalize ${
+                      activeSection === 'profile' ? 'text-slate-200' : 'text-slate-400'
                     }`}
                   >
-                    <span>Review &amp; Submit</span>
-                    <span
-                      className={`tabular-nums text-[11px] ${
-                        activeSection === 'review' ? 'text-gold-400' : 'text-slate-500'
+                    {application.track}
+                  </span>
+                </button>
+
+                <div className="hidden lg:my-2 lg:border-t lg:border-slate-200 lg:block" />
+
+                {activeCategories.map((code) => {
+                  const cat = CATEGORIES[code];
+                  const count = entries.filter((e) => e.category === code).length;
+                  const active = activeSection === code;
+
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => setActiveSection(code)}
+                      className={`flex shrink-0 items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
+                        active
+                          ? 'bg-navy-800 font-semibold text-white'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
-                      {entries.length}
-                    </span>
-                  </button>
-                </>
-              )}
-            </nav>
-          </aside>
+                      <span className="truncate">
+                        <span className="font-semibold">{code}.</span> {cat.name}
+                      </span>
+                      <span
+                        className={`tabular-nums shrink-0 text-[11px] ${
+                          active ? 'text-gold-400' : 'text-slate-400'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                <div className="hidden lg:my-2 lg:border-t lg:border-slate-200 lg:block" />
+
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('review')}
+                  className={`flex shrink-0 items-center justify-between rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
+                    activeSection === 'review'
+                      ? 'bg-navy-800 font-semibold text-white'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <span>Review &amp; Submit</span>
+                  <span
+                    className={`tabular-nums text-[11px] ${
+                      activeSection === 'review' ? 'text-gold-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {entries.length}
+                  </span>
+                </button>
+              </nav>
+            </aside>
+          )}
 
           {/* Main Single-Column Reading Area */}
-          <div className="min-w-0 flex-1 max-w-3xl">
+          <div
+            className={
+              hasSelectedTrack
+                ? 'min-w-0 flex-1 max-w-3xl'
+                : 'mx-auto w-full max-w-xl'
+            }
+          >
             {/* SECTION: PROFILE & TRACK */}
             {activeSection === 'profile' && (
               <section className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8 space-y-6">
@@ -761,11 +789,11 @@ export default function ApplyPage() {
                   <p className="mt-0.5 text-xs text-slate-500">
                     {hasSelectedTrack
                       ? 'Select your track and complete your institutional particulars.'
-                      : 'Select Faculty or Research Scholar to continue.'}
+                      : 'Choose your track to continue.'}
                   </p>
                 </div>
 
-                {/* Track Toggle */}
+                {/* Track Toggle (two clean bubbles initially) */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {[
                     {
@@ -779,23 +807,33 @@ export default function ApplyPage() {
                       note: 'Department scholar award · Categories A–C, E–G',
                     },
                   ].map((item) => {
-                    const selected = application.track === item.id;
+                    const selected =
+                      hasSelectedTrack && application.track === item.id;
                     return (
                       <button
                         key={item.id}
                         type="button"
                         disabled={isReadOnly}
-                        onClick={() => updateField('track', item.id)}
-                        className={`rounded-md border px-4 py-3 text-left transition cursor-pointer disabled:cursor-not-allowed ${
+                        onClick={() => {
+                          setTrackChosen(true);
+                          updateField('track', item.id);
+                        }}
+                        className={`rounded-full border px-5 py-3.5 text-center transition cursor-pointer disabled:cursor-not-allowed ${
                           selected
-                            ? 'border-navy-800 bg-navy-50'
-                            : 'border-slate-200 bg-white hover:border-slate-300'
+                            ? 'border-navy-800 bg-navy-800 text-white'
+                            : 'border-slate-300 bg-white text-slate-900 hover:border-navy-800 hover:bg-navy-50'
                         }`}
                       >
-                        <p className="text-sm font-semibold text-slate-900">
-                          {item.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-slate-500">{item.note}</p>
+                        <p className="text-sm font-semibold">{item.title}</p>
+                        {hasSelectedTrack && (
+                          <p
+                            className={`mt-0.5 text-[11px] ${
+                              selected ? 'text-slate-200' : 'text-slate-500'
+                            }`}
+                          >
+                            {item.note}
+                          </p>
+                        )}
                       </button>
                     );
                   })}
@@ -1569,47 +1607,49 @@ export default function ApplyPage() {
       )}
 
       {/* Quiet Sticky Bottom Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-4 text-xs">
-            <span className="text-slate-500">
-              {saveState.status === 'saving' && 'Saving…'}
-              {saveState.status === 'saved' && saveState.message}
-              {saveState.status === 'error' && (
-                <span className="text-rose-700">{saveState.message}</span>
-              )}
-            </span>
-            <span className="h-4 w-px bg-slate-200" />
-            <span className="tabular-nums text-slate-700">
-              Entries:{' '}
-              <strong className="font-semibold text-navy-800">
-                {entries.length}
-              </strong>
-            </span>
-          </div>
+      {hasSelectedTrack && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white">
+          <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+            <div className="flex items-center gap-4 text-xs">
+              <span className="text-slate-500">
+                {saveState.status === 'saving' && 'Saving…'}
+                {saveState.status === 'saved' && saveState.message}
+                {saveState.status === 'error' && (
+                  <span className="text-rose-700">{saveState.message}</span>
+                )}
+              </span>
+              <span className="h-4 w-px bg-slate-200" />
+              <span className="tabular-nums text-slate-700">
+                Entries:{' '}
+                <strong className="font-semibold text-navy-800">
+                  {entries.length}
+                </strong>
+              </span>
+            </div>
 
-          <div className="flex items-center gap-2">
-            {prevSection && (
-              <button
-                type="button"
-                onClick={() => setActiveSection(prevSection)}
-                className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Previous
-              </button>
-            )}
-            {nextSection && (
-              <button
-                type="button"
-                onClick={() => setActiveSection(nextSection)}
-                className="rounded-md bg-navy-800 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-navy-900 cursor-pointer"
-              >
-                {nextSection === 'review' ? 'Review & Submit' : `Next (${nextSection})`}
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {prevSection && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSection(prevSection)}
+                  className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Previous
+                </button>
+              )}
+              {nextSection && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSection(nextSection)}
+                  className="rounded-md bg-navy-800 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-navy-900 cursor-pointer"
+                >
+                  {nextSection === 'review' ? 'Review & Submit' : `Next (${nextSection})`}
+                </button>
+              )}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <AddEntryDrawer
         isOpen={drawerState.isOpen}
