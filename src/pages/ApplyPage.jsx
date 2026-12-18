@@ -786,73 +786,77 @@ export default function ApplyPage() {
             {/* SECTION: PROFILE & TRACK */}
             {activeSection === 'profile' && (
               <section className="rounded-lg border border-slate-200 bg-white p-6 sm:p-8 space-y-6">
-                <div>
-                  <h2 className="text-base font-semibold text-slate-900">
-                    Profile &amp; Award Track
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    {hasConfirmedTrack
-                      ? 'Select your track and complete your institutional particulars.'
-                      : 'Choose Faculty or Research Scholar, then click Next to continue.'}
-                  </p>
+                <div className="flex flex-wrap items-baseline justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-900">
+                      {hasConfirmedTrack
+                        ? 'Profile & Institutional Particulars'
+                        : 'Profile & Award Track'}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {hasConfirmedTrack
+                        ? 'Select your application purpose and complete your institutional particulars.'
+                        : 'Choose Faculty or Research Scholar, then click Next to continue.'}
+                    </p>
+                  </div>
+                  {hasConfirmedTrack && (
+                    <span className="rounded bg-navy-50 px-2.5 py-1 text-xs font-medium text-navy-800">
+                      {application.track === TRACKS.SCHOLAR
+                        ? 'Research Scholar Track'
+                        : 'Faculty Track'}
+                    </span>
+                  )}
                 </div>
 
-                {/* Track Toggle (two clean bubbles initially) */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {[
-                    {
-                      id: TRACKS.FACULTY,
-                      title: 'Faculty',
-                      note: 'Unified dept & college award · Categories A–F',
-                    },
-                    {
-                      id: TRACKS.SCHOLAR,
-                      title: 'Research Scholar',
-                      note: 'Department scholar award · Categories A–C, E–G',
-                    },
-                  ].map((item) => {
-                    const selected =
-                      hasSelectedTrack && application.track === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        disabled={isReadOnly}
-                        onClick={() => {
-                          setTrackChosen(true);
-                          updateField('track', item.id);
-                        }}
-                        className={`rounded-full border px-5 py-3.5 text-center transition cursor-pointer disabled:cursor-not-allowed ${
-                          selected
-                            ? 'border-navy-800 bg-navy-800 text-white'
-                            : 'border-slate-300 bg-white text-slate-900 hover:border-navy-800 hover:bg-navy-50'
-                        }`}
-                      >
-                        <p className="text-sm font-semibold">{item.title}</p>
-                        {hasConfirmedTrack && (
-                          <p
-                            className={`mt-0.5 text-[11px] ${
-                              selected ? 'text-slate-200' : 'text-slate-500'
+                {/* Track Selection (shown only before Next is clicked; not editable afterwards) */}
+                {!hasConfirmedTrack && (
+                  <>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {[
+                        {
+                          id: TRACKS.FACULTY,
+                          title: 'Faculty',
+                        },
+                        {
+                          id: TRACKS.SCHOLAR,
+                          title: 'Research Scholar',
+                        },
+                      ].map((item) => {
+                        const selected =
+                          hasSelectedTrack && application.track === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            disabled={isReadOnly}
+                            onClick={() => {
+                              setTrackChosen(true);
+                              updateField('track', item.id);
+                            }}
+                            className={`rounded-full border px-5 py-3.5 text-center transition cursor-pointer disabled:cursor-not-allowed ${
+                              selected
+                                ? 'border-navy-800 bg-navy-800 text-white'
+                                : 'border-slate-300 bg-white text-slate-900 hover:border-navy-800 hover:bg-navy-50'
                             }`}
                           >
-                            {item.note}
-                          </p>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                            <p className="text-sm font-semibold">{item.title}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                {!hasConfirmedTrack && hasSelectedTrack && (
-                  <div className="flex justify-end border-t border-slate-200 pt-4">
-                    <button
-                      type="button"
-                      onClick={() => setTrackConfirmed(true)}
-                      className="rounded-md bg-navy-800 px-5 py-2 text-xs font-medium text-white transition hover:bg-navy-900 cursor-pointer"
-                    >
-                      Next
-                    </button>
-                  </div>
+                    {hasSelectedTrack && (
+                      <div className="flex justify-end border-t border-slate-200 pt-4">
+                        <button
+                          type="button"
+                          onClick={() => setTrackConfirmed(true)}
+                          className="rounded-md bg-navy-800 px-5 py-2 text-xs font-medium text-white transition hover:bg-navy-900 cursor-pointer"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {hasConfirmedTrack && (
