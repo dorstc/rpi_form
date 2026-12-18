@@ -77,6 +77,11 @@ export default function AddEntryDrawer({
   existingEntries = [],
 }) {
   const isJournalPaper = category === 'A' && isJournalSubcategory(subcategory);
+  const isBook =
+    category === 'A' && ['INTL_BOOK', 'NATL_BOOK'].includes(subcategory);
+  const isBookChapter =
+    category === 'A' && ['INTL_CHAPTER', 'NATL_CHAPTER'].includes(subcategory);
+  const isBookOrChapter = isBook || isBookChapter;
   const isProjectSlab =
     category === 'B' && PROJECT_SLAB_CODES.includes(subcategory);
   const isConsultancy = category === 'C' && subcategory === 'CONSULTANCY';
@@ -109,6 +114,10 @@ export default function AddEntryDrawer({
   const [totalVacancies, setTotalVacancies] = useState('');
   const [filledVacancies, setFilledVacancies] = useState('');
   const [detailNote, setDetailNote] = useState('');
+  const [publisher, setPublisher] = useState('');
+  const [isbnNo, setIsbnNo] = useState('');
+  const [chapterTitle, setChapterTitle] = useState('');
+  const [pageNo, setPageNo] = useState('');
   const [exatUrl, setExatUrl] = useState('');
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState([]);
@@ -223,6 +232,10 @@ export default function AddEntryDrawer({
         meta.filled_vacancies !== undefined ? String(meta.filled_vacancies) : ''
       );
       setDetailNote(meta.detail || '');
+      setPublisher(meta.publisher || '');
+      setIsbnNo(meta.isbn_no || '');
+      setChapterTitle(meta.chapter_title || '');
+      setPageNo(meta.page_no || '');
       setExatUrl(initialEntry.exat_url || '');
       setFiles(Array.isArray(initialEntry.files) ? initialEntry.files : []);
       setLinks(Array.isArray(initialEntry.links) ? initialEntry.links : []);
@@ -245,6 +258,10 @@ export default function AddEntryDrawer({
       setTotalVacancies('');
       setFilledVacancies('');
       setDetailNote('');
+      setPublisher('');
+      setIsbnNo('');
+      setChapterTitle('');
+      setPageNo('');
       setExatUrl('');
       setFiles([]);
       setLinks([]);
@@ -511,6 +528,8 @@ export default function AddEntryDrawer({
             ? isCoAuthor
               ? 'P2'
               : 'P1'
+            : isBookOrChapter
+            ? 'P1'
             : authorRole
           : null,
       project_role: category === 'B' ? projectRole : null,
@@ -520,7 +539,19 @@ export default function AddEntryDrawer({
       claimed_points: computedPoints,
       metadata: {
         ...(initialEntry?.metadata || {}),
-        detail: detailNote.trim(),
+        detail: isBookChapter ? '' : detailNote.trim(),
+        ...(isBookOrChapter
+          ? {
+              publisher: publisher.trim(),
+              isbn_no: isbnNo.trim(),
+            }
+          : {}),
+        ...(isBookChapter
+          ? {
+              chapter_title: chapterTitle.trim(),
+              page_no: pageNo.trim(),
+            }
+          : {}),
         annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
         ...(isQuantityBased
           ? { quantity: Math.max(1, parseInt(quantity, 10) || 1) }
@@ -914,13 +945,39 @@ export default function AddEntryDrawer({
     }
 
     if (!title.trim()) {
-      setErrorMsg('Enter an achievement title or citation.');
+      setErrorMsg(
+        isBookOrChapter
+          ? 'Enter the Title of the Book.'
+          : 'Enter an achievement title or citation.'
+      );
       return;
     }
 
     if (eventDate && (eventDate < minDate || eventDate > maxDate)) {
       setErrorMsg(`Date must be between ${minDate} and ${maxDate}.`);
       return;
+    }
+
+    if (isBookOrChapter) {
+      if (!publisher.trim()) {
+        setErrorMsg('Enter the Publisher.');
+        return;
+      }
+      if (!isbnNo.trim()) {
+        setErrorMsg('Enter the ISBN No.');
+        return;
+      }
+    }
+
+    if (isBookChapter) {
+      if (!chapterTitle.trim()) {
+        setErrorMsg('Enter the Title of the Chapter.');
+        return;
+      }
+      if (!pageNo.trim()) {
+        setErrorMsg('Enter the Page No.');
+        return;
+      }
     }
 
     if (isVacancyEntry) {
@@ -1055,13 +1112,18 @@ export default function AddEntryDrawer({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="sm:col-span-2">
                 <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                  Title / Citation <span className="text-rose-600">*</span>
+                  {isBookOrChapter ? 'Title of the Book' : 'Title / Citation'}{' '}
+                  <span className="text-rose-600">*</span>
                 </label>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Paper, project, patent, or award title"
+                  placeholder={
+                    isBookOrChapter
+                      ? 'Enter the title of the book'
+                      : 'Paper, project, patent, or award title'
+                  }
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
                   required
                 />
@@ -1069,7 +1131,7 @@ export default function AddEntryDrawer({
 
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                  Date
+                  {isBookOrChapter ? 'Date of Publication' : 'Date'}
                 </label>
                 <input
                   type="date"
@@ -1082,6 +1144,70 @@ export default function AddEntryDrawer({
                 <p className="mt-1 text-[11px] text-slate-400">
                   {minDate} to {maxDate}
                 </p>
+              </div>
+            </div>
+          )}
+
+          {isBookOrChapter && (
+            <div className="border-t border-slate-200 pt-4 space-y-4">
+              {isBookChapter && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                      Title of the Chapter <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={chapterTitle}
+                      onChange={(e) => setChapterTitle(e.target.value)}
+                      placeholder="Enter chapter title"
+                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                      Page No. <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={pageNo}
+                      onChange={(e) => setPageNo(e.target.value)}
+                      placeholder="e.g., 45–68"
+                      className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                    Publisher <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={publisher}
+                    onChange={(e) => setPublisher(e.target.value)}
+                    placeholder="Publisher name"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                    ISBN No <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={isbnNo}
+                    onChange={(e) => setIsbnNo(e.target.value)}
+                    placeholder="e.g., 978-3-16-148410-0"
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                    required
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -1213,8 +1339,8 @@ export default function AddEntryDrawer({
             </div>
           )}
 
-          {/* Non-Journal Category A Authorship Role */}
-          {category === 'A' && !isJournalPaper && (
+          {/* Non-Journal Category A Authorship Role (excluded for Books & Book Chapters) */}
+          {category === 'A' && !isJournalPaper && !isBookOrChapter && (
             <div className="border-t border-slate-200 pt-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-medium text-slate-700">
@@ -1718,24 +1844,26 @@ export default function AddEntryDrawer({
 
           {!isPhdAwarded && (
             <>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                  {category === 'E'
-                    ? 'Description'
-                    : 'Particulars (Journal / Agency / Patent No.)'}
-                </label>
-                <input
-                  type="text"
-                  value={detailNote}
-                  onChange={(e) => setDetailNote(e.target.value)}
-                  placeholder={
-                    category === 'E'
-                      ? 'Describe award, editorial journal, or international collaboration'
-                      : 'Optional identifying details'
-                  }
-                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
-                />
-              </div>
+              {!isBookChapter && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                    {category === 'E'
+                      ? 'Description'
+                      : 'Particulars (Journal / Agency / Patent No.)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={detailNote}
+                    onChange={(e) => setDetailNote(e.target.value)}
+                    placeholder={
+                      category === 'E'
+                        ? 'Describe award, editorial journal, or international collaboration'
+                        : 'Optional identifying details'
+                    }
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  />
+                </div>
+              )}
 
               {/* Evidence Files */}
               <div className="border-t border-slate-200 pt-4 space-y-3">

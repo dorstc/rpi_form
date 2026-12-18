@@ -910,6 +910,19 @@ export default function ReviewPage() {
                                                 .join(' · ')
                                             : entry.event_date,
                                           !entry.metadata?.phd_scholars?.length &&
+                                          entry.metadata?.chapter_title
+                                            ? `Chapter: ${entry.metadata.chapter_title}`
+                                            : null,
+                                          entry.metadata?.publisher
+                                            ? `Publisher: ${entry.metadata.publisher}`
+                                            : null,
+                                          entry.metadata?.isbn_no
+                                            ? `ISBN: ${entry.metadata.isbn_no}`
+                                            : null,
+                                          entry.metadata?.page_no
+                                            ? `pp. ${entry.metadata.page_no}`
+                                            : null,
+                                          !entry.metadata?.phd_scholars?.length &&
                                           entry.metadata?.quantity > 1
                                             ? `n = ${entry.metadata.quantity}`
                                             : null,
@@ -924,6 +937,13 @@ export default function ReviewPage() {
                                             : null,
                                           entry.metadata?.total_authors
                                             ? `${entry.metadata.total_authors} author(s)`
+                                            : [
+                                                'INTL_BOOK',
+                                                'NATL_BOOK',
+                                                'INTL_CHAPTER',
+                                                'NATL_CHAPTER',
+                                              ].includes(entry.subcategory)
+                                            ? null
                                             : entry.author_role,
                                           entry.project_role,
                                           entry.sanctioned_amount
