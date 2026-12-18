@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Download,
   Loader2,
   Printer,
   RefreshCw,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import Navbar from '../components/Navbar';
@@ -18,6 +20,7 @@ import {
   fetchUserRoles,
   getVerifiedCatA,
   rejectApplicationRevert,
+  resetPortalData,
   saveAwardSettings,
   sortApplicationsByRpiAndCatA,
   upsertUserRole,
@@ -73,6 +76,11 @@ export default function AdminPage() {
   const [applicantTrackFilter, setApplicantTrackFilter] = useState('ALL');
   const [busyApplicantId, setBusyApplicantId] = useState(null);
   const [confirmRevertId, setConfirmRevertId] = useState(null);
+
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [resetAckChecked, setResetAckChecked] = useState(false);
+  const [resettingPortal, setResettingPortal] = useState(false);
+  const [resetDoneNotice, setResetDoneNotice] = useState(false);
 
   const [errorMsg, setErrorMsg] = useState('');
   const [toastText, setToastText] = useState('');
@@ -406,6 +414,36 @@ export default function AdminPage() {
     }
   }
 
+  async function handlePortalReset() {
+    if (!resetAckChecked) {
+      setErrorMsg('Confirm the acknowledgement checkbox before resetting portal data.');
+      return;
+    }
+
+    setErrorMsg('');
+    setResettingPortal(true);
+    try {
+      await resetPortalData(user?.email);
+      const [rolesRes, appsRes] = await Promise.all([
+        fetchUserRoles(),
+        fetchAllApplicationsForAdmin(),
+      ]);
+      setRoles(rolesRes.roles);
+      setApplications(appsRes.applications);
+      setResetConfirmOpen(false);
+      setResetAckChecked(false);
+      setResetDoneNotice(true);
+      showToast('All applicant records cleared');
+    } catch (err) {
+      setErrorMsg(
+        err.message ||
+          'Could not reset portal data. Verify admin DELETE permissions in Supabase.'
+      );
+    } finally {
+      setResettingPortal(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[#FAFAFA]">
       <div className="print:hidden">
@@ -694,6 +732,119 @@ export default function AdminPage() {
           </form>
         )}
 
+        {activeTab === 'settings' && (
+          <section className="max-w-3xl rounded-lg border border-rose-200 bg-white p-6 space-y-4 print:hidden">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-rose-900">
+                  Reset Portal Data (New Assessment Cycle)
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Permanently clears all applicant applications, submitted achievements,
+                  and non-admin roles (reviewers). Only Admin accounts, award settings,
+                  and departments remain.
+                </p>
+              </div>
+              {!resetConfirmOpen && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMsg('');
+                    setResetAckChecked(false);
+                    setResetConfirmOpen(true);
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-rose-300 bg-white px-3.5 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Clear All Applicants &amp; Reset
+                </button>
+              )}
+            </div>
+
+            {resetConfirmOpen && (
+              <div className="rounded-md border border-rose-200 bg-rose-50/70 p-4 space-y-3">
+                <div className="flex items-start gap-2.5 text-xs text-rose-900">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+                  <div className="space-y-1">
+                    <p className="font-semibold">
+                      Are you sure? This action cannot be undone.
+                    </p>
+                    <p className="text-rose-800">
+                      This will delete all rows in <code className="font-mono">achievements</code>,{' '}
+                      <code className="font-mono">applications</code>, and non-admin entries in{' '}
+                      <code className="font-mono">user_roles</code>. Export the Master CSV
+                      before resetting if you need an archive.
+                    </p>
+                    <p className="text-rose-800">
+                      <strong>Google Drive directory note:</strong> Evidence files and folders
+                      already uploaded to Google Drive are <strong>not</strong> deleted
+                      automatically by this portal—remember to delete the evidence folder
+                      manually from Google Drive.
+                    </p>
+                  </div>
+                </div>
+
+                <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={resetAckChecked}
+                    onChange={(e) => setResetAckChecked(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded accent-rose-700"
+                  />
+                  <span>
+                    I confirm clearing all applicant records, achievements, and reviewer
+                    roles, keeping only Admin accounts.
+                  </span>
+                </label>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={resettingPortal}
+                    onClick={() => {
+                      setResetConfirmOpen(false);
+                      setResetAckChecked(false);
+                    }}
+                    className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={resettingPortal || !resetAckChecked}
+                    onClick={handlePortalReset}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-rose-700 px-4 py-1.5 text-xs font-medium text-white hover:bg-rose-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    {resettingPortal && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    Confirm Clear &amp; Reset
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {resetDoneNotice && (
+              <div className="rounded-md border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 space-y-1.5">
+                <p className="font-semibold">
+                  Database reset complete — only Admin accounts remain.
+                </p>
+                <p>
+                  <strong>Manual Google Drive step required:</strong> Please open your
+                  connected Google Drive account, manually delete (move to Trash and empty
+                  Trash) the uploaded evidence directory/folder for the previous cycle so
+                  old files do not remain in Drive.
+                </p>
+                <p className="text-[11px] text-amber-900">
+                  Note: Existing login accounts in Supabase Auth remain active as empty
+                  applicants if they sign in again (to remove auth logins completely, delete
+                  them in Supabase Dashboard → Authentication → Users).
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+
         {/* TAB 2: MANAGE DEPARTMENTS */}
         {activeTab === 'departments' && (
           <section className="rounded-lg border border-slate-200 bg-white overflow-hidden print:hidden">
@@ -943,24 +1094,39 @@ export default function AdminPage() {
                   </p>
                 </div>
 
-                {pendingRevertCount > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {pendingRevertCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setApplicantStatusFilter((prev) =>
+                          prev === 'revert_requested' ? 'ALL' : 'revert_requested'
+                        )
+                      }
+                      className={`rounded-md border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
+                        applicantStatusFilter === 'revert_requested'
+                          ? 'border-amber-400 bg-amber-100 text-amber-900'
+                          : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                      }`}
+                    >
+                      {pendingRevertCount} Revert{' '}
+                      {pendingRevertCount === 1 ? 'Request' : 'Requests'} Pending
+                    </button>
+                  )}
+
                   <button
                     type="button"
-                    onClick={() =>
-                      setApplicantStatusFilter((prev) =>
-                        prev === 'revert_requested' ? 'ALL' : 'revert_requested'
-                      )
-                    }
-                    className={`rounded-md border px-3 py-1.5 text-xs font-medium transition cursor-pointer ${
-                      applicantStatusFilter === 'revert_requested'
-                        ? 'border-amber-400 bg-amber-100 text-amber-900'
-                        : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                    }`}
+                    onClick={() => {
+                      setActiveTab('settings');
+                      setResetAckChecked(false);
+                      setResetConfirmOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
                   >
-                    {pendingRevertCount} Revert{' '}
-                    {pendingRevertCount === 1 ? 'Request' : 'Requests'} Pending
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Clear All &amp; Reset…
                   </button>
-                )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">

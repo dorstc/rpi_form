@@ -325,6 +325,72 @@ export async function rejectApplicationRevert(applicationId, adminEmail) {
   return data;
 }
 
+/**
+ * Reset portal cycle data: deletes all achievements, applications, and non-admin
+ * user_roles entries so only Admin accounts (plus award_settings and departments) remain.
+ * Google Drive directories/files must be deleted manually in Google Drive.
+ */
+export async function resetPortalData(currentAdminEmail = '') {
+  if (!supabase || !isSupabaseConfigured) {
+    throw new Error('Supabase is not configured in .env.');
+  }
+
+  // Best-effort clear of legacy achievement_evidence table if present
+  try {
+    await supabase
+      .from('achievement_evidence')
+      .delete()
+      .not('id', 'is', null);
+  } catch {
+    // Ignore if legacy table does not exist
+  }
+
+  const { error: achErr } = await supabase
+    .from('achievements')
+    .delete()
+    .not('id', 'is', null);
+
+  if (achErr) {
+    throw new Error(`Failed to clear achievements: ${achErr.message}`);
+  }
+
+  const { error: appErr } = await supabase
+    .from('applications')
+    .delete()
+    .not('id', 'is', null);
+
+  if (appErr) {
+    throw new Error(`Failed to clear applications: ${appErr.message}`);
+  }
+
+  const normalizedAdmin = String(currentAdminEmail || '').trim().toLowerCase();
+  let roleDeleteQuery = supabase
+    .from('user_roles')
+    .delete()
+    .or('role.neq.admin,role.is.null');
+
+  if (normalizedAdmin) {
+    roleDeleteQuery = roleDeleteQuery.not('email', 'ilike', normalizedAdmin);
+  }
+
+  const { error: roleErr } = await roleDeleteQuery;
+  if (roleErr) {
+    throw new Error(`Failed to clear non-admin roles: ${roleErr.message}`);
+  }
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith('santhome_rpi_draft_'))
+        .forEach((k) => localStorage.removeItem(k));
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+
+  return { resetAt: new Date().toISOString() };
+}
+
 function escapeCsvCell(value) {
   const str = value === null || value === undefined ? '' : String(value);
   if (/[",\r\n]/.test(str)) {
