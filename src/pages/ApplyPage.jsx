@@ -1187,6 +1187,9 @@ export default function ApplyPage() {
                                             entry.metadata?.page_no
                                               ? `pp. ${entry.metadata.page_no}`
                                               : null,
+                                            entry.metadata?.client_name
+                                              ? `Client: ${entry.metadata.client_name}`
+                                              : null,
                                             entry.metadata?.quantity > 1
                                               ? `n = ${entry.metadata.quantity}`
                                               : null,

@@ -84,6 +84,9 @@ export default function AddEntryDrawer({
   const isBookOrChapter = isBook || isBookChapter;
   const isProjectSlab =
     category === 'B' && PROJECT_SLAB_CODES.includes(subcategory);
+  const isGrantedPatent = category === 'C' && subcategory === 'GRANTED_PATENT';
+  const isFiledPatent = category === 'C' && subcategory === 'FILED_PATENT';
+  const isPatent = isGrantedPatent || isFiledPatent;
   const isConsultancy = category === 'C' && subcategory === 'CONSULTANCY';
   const isQuantityBased = QUANTITY_SUBCATEGORIES.includes(subcategory);
   const isPhdAwarded = category === 'D' && subcategory === 'PHD_AWARDED';
@@ -118,6 +121,7 @@ export default function AddEntryDrawer({
   const [isbnNo, setIsbnNo] = useState('');
   const [chapterTitle, setChapterTitle] = useState('');
   const [pageNo, setPageNo] = useState('');
+  const [clientName, setClientName] = useState('');
   const [exatUrl, setExatUrl] = useState('');
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState([]);
@@ -236,6 +240,7 @@ export default function AddEntryDrawer({
       setIsbnNo(meta.isbn_no || '');
       setChapterTitle(meta.chapter_title || '');
       setPageNo(meta.page_no || '');
+      setClientName(meta.client_name || '');
       setExatUrl(initialEntry.exat_url || '');
       setFiles(Array.isArray(initialEntry.files) ? initialEntry.files : []);
       setLinks(Array.isArray(initialEntry.links) ? initialEntry.links : []);
@@ -262,6 +267,7 @@ export default function AddEntryDrawer({
       setIsbnNo('');
       setChapterTitle('');
       setPageNo('');
+      setClientName('');
       setExatUrl('');
       setFiles([]);
       setLinks([]);
@@ -552,6 +558,7 @@ export default function AddEntryDrawer({
               page_no: pageNo.trim(),
             }
           : {}),
+        ...(isConsultancy ? { client_name: clientName.trim() } : {}),
         annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
         ...(isQuantityBased
           ? { quantity: Math.max(1, parseInt(quantity, 10) || 1) }
@@ -948,6 +955,10 @@ export default function AddEntryDrawer({
       setErrorMsg(
         isBookOrChapter
           ? 'Enter the Title of the Book.'
+          : isPatent
+          ? 'Enter the Title of Patent.'
+          : isConsultancy
+          ? 'Enter the Name of Consultancy.'
           : 'Enter an achievement title or citation.'
       );
       return;
@@ -1016,9 +1027,15 @@ export default function AddEntryDrawer({
       }
     }
 
-    if (isConsultancy && !(Number(amountReceived) > 0)) {
-      setErrorMsg('Enter the consultancy amount received in INR.');
-      return;
+    if (isConsultancy) {
+      if (!clientName.trim()) {
+        setErrorMsg('Enter the Name of Client.');
+        return;
+      }
+      if (!(Number(amountReceived) > 0)) {
+        setErrorMsg('Enter the consultancy amount received in INR.');
+        return;
+      }
     }
 
     if (files.length === 0 && links.length === 0) {
@@ -1112,7 +1129,13 @@ export default function AddEntryDrawer({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div className="sm:col-span-2">
                 <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                  {isBookOrChapter ? 'Title of the Book' : 'Title / Citation'}{' '}
+                  {isBookOrChapter
+                    ? 'Title of the Book'
+                    : isPatent
+                    ? 'Title of Patent'
+                    : isConsultancy
+                    ? 'Name of Consultancy'
+                    : 'Title / Citation'}{' '}
                   <span className="text-rose-600">*</span>
                 </label>
                 <input
@@ -1122,6 +1145,10 @@ export default function AddEntryDrawer({
                   placeholder={
                     isBookOrChapter
                       ? 'Enter the title of the book'
+                      : isPatent
+                      ? 'Enter patent title'
+                      : isConsultancy
+                      ? 'Enter name of consultancy'
                       : 'Paper, project, patent, or award title'
                   }
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
@@ -1131,7 +1158,15 @@ export default function AddEntryDrawer({
 
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                  {isBookOrChapter ? 'Date of Publication' : 'Date'}
+                  {isBookOrChapter
+                    ? 'Date of Publication'
+                    : isGrantedPatent
+                    ? 'Date of Granting'
+                    : isFiledPatent
+                    ? 'Date of Filing'
+                    : isConsultancy
+                    ? 'Date of Consultancy'
+                    : 'Date'}
                 </label>
                 <input
                   type="date"
@@ -1825,20 +1860,35 @@ export default function AddEntryDrawer({
           )}
 
           {isConsultancy && (
-            <div className="border-t border-slate-200 pt-4 space-y-2">
-              <label className="block text-xs font-medium text-slate-700">
-                Consultancy Amount Received (₹) *
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={amountReceived}
-                onChange={(e) => setAmountReceived(e.target.value)}
-                placeholder="28000"
-                className="w-48 rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
-                required
-              />
+            <div className="border-t border-slate-200 pt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Name of Client <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                  placeholder="Client / industry organization name"
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-navy-800 focus:outline-none"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Consultancy Amount Received (₹) *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={amountReceived}
+                  onChange={(e) => setAmountReceived(e.target.value)}
+                  placeholder="28000"
+                  className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none"
+                  required
+                />
+              </div>
             </div>
           )}
 
@@ -1849,6 +1899,10 @@ export default function AddEntryDrawer({
                   <label className="mb-1.5 block text-xs font-medium text-slate-700">
                     {category === 'E'
                       ? 'Description'
+                      : isPatent
+                      ? 'Particulars (Patent No. etc.)'
+                      : isConsultancy
+                      ? 'Particulars of Consultancy'
                       : 'Particulars (Journal / Agency / Patent No.)'}
                   </label>
                   <input
@@ -1858,6 +1912,10 @@ export default function AddEntryDrawer({
                     placeholder={
                       category === 'E'
                         ? 'Describe award, editorial journal, or international collaboration'
+                        : isPatent
+                        ? 'Patent number, jurisdiction, or filing reference'
+                        : isConsultancy
+                        ? 'Scope, deliverables, or project reference'
                         : 'Optional identifying details'
                     }
                     className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
