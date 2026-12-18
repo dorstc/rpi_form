@@ -28,7 +28,7 @@ export function createEmptyApplication(user) {
     id: null,
     user_id: user?.id || null,
     applicant_email: (user?.email || '').trim().toLowerCase(),
-    track: TRACKS.FACULTY,
+    track: '',
     application_option: APPLICATION_OPTIONS.AWARD,
     status: 'draft',
     applicant_name: fullNameFromMeta,

@@ -156,19 +156,25 @@ export default function ApplyPage() {
     };
   }, [userId, userEmail]);
 
+  const hasSelectedTrack =
+    application.track === TRACKS.FACULTY ||
+    application.track === TRACKS.SCHOLAR;
+
   const activeCategories = useMemo(
     () =>
-      getActiveCategoriesForTrack(
-        application.track,
-        application.application_option
-      ),
-    [application.track, application.application_option]
+      hasSelectedTrack
+        ? getActiveCategoriesForTrack(
+            application.track,
+            application.application_option
+          )
+        : [],
+    [hasSelectedTrack, application.track, application.application_option]
   );
 
   // Ordered sections for left rail & Next/Previous bar
   const sectionOrder = useMemo(
-    () => ['profile', ...activeCategories, 'review'],
-    [activeCategories]
+    () => (hasSelectedTrack ? ['profile', ...activeCategories, 'review'] : ['profile']),
+    [hasSelectedTrack, activeCategories]
   );
 
   useEffect(() => {
@@ -178,12 +184,13 @@ export default function ApplyPage() {
   }, [sectionOrder, activeSection]);
 
   const incompatibleEntries = useMemo(() => {
+    if (!hasSelectedTrack) return [];
     return entries.filter((entry) => {
       if (!activeCategories.includes(entry.category)) return true;
       const spec = SCORING_LOOKUP[entry.category]?.[entry.subcategory];
       return spec ? !spec.tracks.includes(application.track) : false;
     });
-  }, [entries, activeCategories, application.track]);
+  }, [hasSelectedTrack, entries, activeCategories, application.track]);
 
   const resolveMappedId = useCallback((id) => {
     let cur = id;
@@ -289,7 +296,7 @@ export default function ApplyPage() {
   );
 
   useEffect(() => {
-    if (loadingPage || isReadOnly) return undefined;
+    if (loadingPage || isReadOnly || !hasSelectedTrack) return undefined;
 
     if (!hasHydratedRef.current) {
       hasHydratedRef.current = true;
@@ -363,6 +370,9 @@ export default function ApplyPage() {
   }
 
   function validateBeforeSubmit() {
+    if (!hasSelectedTrack) {
+      return 'Profile: Select Faculty or Research Scholar track.';
+    }
     if (!application.applicant_name?.trim()) {
       return 'Profile: Full Name is required.';
     }
@@ -676,62 +686,66 @@ export default function ApplyPage() {
                     activeSection === 'profile' ? 'text-slate-200' : 'text-slate-400'
                   }`}
                 >
-                  {application.track}
+                  {hasSelectedTrack ? application.track : 'Select'}
                 </span>
               </button>
 
-              <div className="hidden lg:my-2 lg:border-t lg:border-slate-200 lg:block" />
+              {hasSelectedTrack && (
+                <>
+                  <div className="hidden lg:my-2 lg:border-t lg:border-slate-200 lg:block" />
 
-              {activeCategories.map((code) => {
-                const cat = CATEGORIES[code];
-                const count = entries.filter((e) => e.category === code).length;
-                const active = activeSection === code;
+                  {activeCategories.map((code) => {
+                    const cat = CATEGORIES[code];
+                    const count = entries.filter((e) => e.category === code).length;
+                    const active = activeSection === code;
 
-                return (
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => setActiveSection(code)}
+                        className={`flex shrink-0 items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
+                          active
+                            ? 'bg-navy-800 font-semibold text-white'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        <span className="truncate">
+                          <span className="font-semibold">{code}.</span> {cat.name}
+                        </span>
+                        <span
+                          className={`tabular-nums shrink-0 text-[11px] ${
+                            active ? 'text-gold-400' : 'text-slate-400'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+
+                  <div className="hidden lg:my-2 lg:border-t lg:border-slate-200 lg:block" />
+
                   <button
-                    key={code}
                     type="button"
-                    onClick={() => setActiveSection(code)}
-                    className={`flex shrink-0 items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
-                      active
+                    onClick={() => setActiveSection('review')}
+                    className={`flex shrink-0 items-center justify-between rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
+                      activeSection === 'review'
                         ? 'bg-navy-800 font-semibold text-white'
                         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                     }`}
                   >
-                    <span className="truncate">
-                      <span className="font-semibold">{code}.</span> {cat.name}
-                    </span>
+                    <span>Review &amp; Submit</span>
                     <span
-                      className={`tabular-nums shrink-0 text-[11px] ${
-                        active ? 'text-gold-400' : 'text-slate-400'
+                      className={`tabular-nums text-[11px] ${
+                        activeSection === 'review' ? 'text-gold-400' : 'text-slate-500'
                       }`}
                     >
-                      {count}
+                      {entries.length}
                     </span>
                   </button>
-                );
-              })}
-
-              <div className="hidden lg:my-2 lg:border-t lg:border-slate-200 lg:block" />
-
-              <button
-                type="button"
-                onClick={() => setActiveSection('review')}
-                className={`flex shrink-0 items-center justify-between rounded-md px-3 py-2 text-left text-xs transition cursor-pointer ${
-                  activeSection === 'review'
-                    ? 'bg-navy-800 font-semibold text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <span>Review &amp; Submit</span>
-                <span
-                  className={`tabular-nums text-[11px] ${
-                    activeSection === 'review' ? 'text-gold-400' : 'text-slate-500'
-                  }`}
-                >
-                  {entries.length}
-                </span>
-              </button>
+                </>
+              )}
             </nav>
           </aside>
 
@@ -745,7 +759,9 @@ export default function ApplyPage() {
                     Profile &amp; Award Track
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Select your track and complete your institutional particulars.
+                    {hasSelectedTrack
+                      ? 'Select your track and complete your institutional particulars.'
+                      : 'Select Faculty or Research Scholar to continue.'}
                   </p>
                 </div>
 
@@ -754,12 +770,12 @@ export default function ApplyPage() {
                   {[
                     {
                       id: TRACKS.FACULTY,
-                      title: 'Faculty Track',
+                      title: 'Faculty',
                       note: 'Unified dept & college award · Categories A–F',
                     },
                     {
                       id: TRACKS.SCHOLAR,
-                      title: 'Research Scholar Track',
+                      title: 'Research Scholar',
                       note: 'Department scholar award · Categories A–C, E–G',
                     },
                   ].map((item) => {
@@ -784,6 +800,9 @@ export default function ApplyPage() {
                     );
                   })}
                 </div>
+
+                {hasSelectedTrack && (
+                  <>
 
                 {/* Application Option Toggle */}
                 <div>
@@ -1066,6 +1085,8 @@ export default function ApplyPage() {
                     </div>
                   )}
                 </div>
+                  </>
+                )}
               </section>
             )}
 
