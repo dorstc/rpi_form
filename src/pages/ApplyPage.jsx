@@ -44,6 +44,7 @@ export default function ApplyPage() {
   const [application, setApplication] = useState(() => createEmptyApplication(user));
   const [entries, setEntries] = useState([]);
   const [trackChosen, setTrackChosen] = useState(false);
+  const [trackConfirmed, setTrackConfirmed] = useState(false);
 
   // Active section in the left rail: 'profile' | 'A'..'G' | 'review'
   const [activeSection, setActiveSection] = useState(() => {
@@ -134,11 +135,12 @@ export default function ApplyPage() {
               loadedProfile.guide_name?.trim() ||
               loadedApp.entries.length > 0)
         );
-        setTrackChosen(
+        const trackValid =
           hasExistingProgress &&
-            (loadedProfile.track === TRACKS.FACULTY ||
-              loadedProfile.track === TRACKS.SCHOLAR)
-        );
+          (loadedProfile.track === TRACKS.FACULTY ||
+            loadedProfile.track === TRACKS.SCHOLAR);
+        setTrackChosen(trackValid);
+        setTrackConfirmed(trackValid);
         setApplication(loadedProfile);
         setEntries(loadedApp.entries);
         setSaveState({
@@ -177,22 +179,23 @@ export default function ApplyPage() {
     trackChosen &&
     (application.track === TRACKS.FACULTY ||
       application.track === TRACKS.SCHOLAR);
+  const hasConfirmedTrack = hasSelectedTrack && trackConfirmed;
 
   const activeCategories = useMemo(
     () =>
-      hasSelectedTrack
+      hasConfirmedTrack
         ? getActiveCategoriesForTrack(
             application.track,
             application.application_option
           )
         : [],
-    [hasSelectedTrack, application.track, application.application_option]
+    [hasConfirmedTrack, application.track, application.application_option]
   );
 
   // Ordered sections for left rail & Next/Previous bar
   const sectionOrder = useMemo(
-    () => (hasSelectedTrack ? ['profile', ...activeCategories, 'review'] : ['profile']),
-    [hasSelectedTrack, activeCategories]
+    () => (hasConfirmedTrack ? ['profile', ...activeCategories, 'review'] : ['profile']),
+    [hasConfirmedTrack, activeCategories]
   );
 
   useEffect(() => {
@@ -202,13 +205,13 @@ export default function ApplyPage() {
   }, [sectionOrder, activeSection]);
 
   const incompatibleEntries = useMemo(() => {
-    if (!hasSelectedTrack) return [];
+    if (!hasConfirmedTrack) return [];
     return entries.filter((entry) => {
       if (!activeCategories.includes(entry.category)) return true;
       const spec = SCORING_LOOKUP[entry.category]?.[entry.subcategory];
       return spec ? !spec.tracks.includes(application.track) : false;
     });
-  }, [hasSelectedTrack, entries, activeCategories, application.track]);
+  }, [hasConfirmedTrack, entries, activeCategories, application.track]);
 
   const resolveMappedId = useCallback((id) => {
     let cur = id;
@@ -314,7 +317,7 @@ export default function ApplyPage() {
   );
 
   useEffect(() => {
-    if (loadingPage || isReadOnly || !hasSelectedTrack) return undefined;
+    if (loadingPage || isReadOnly || !hasConfirmedTrack) return undefined;
 
     if (!hasHydratedRef.current) {
       hasHydratedRef.current = true;
@@ -388,7 +391,7 @@ export default function ApplyPage() {
   }
 
   function validateBeforeSubmit() {
-    if (!hasSelectedTrack) {
+    if (!hasConfirmedTrack) {
       return 'Profile: Select Faculty or Research Scholar track.';
     }
     if (!application.applicant_name?.trim()) {
@@ -507,6 +510,7 @@ export default function ApplyPage() {
         loadedApp.application.track === TRACKS.SCHOLAR
       ) {
         setTrackChosen(true);
+        setTrackConfirmed(true);
       }
       setApplication(loadedApp.application);
       setEntries(loadedApp.entries);
@@ -689,8 +693,8 @@ export default function ApplyPage() {
         )}
 
         <div className="flex flex-col gap-8 lg:flex-row lg:items-start">
-          {/* Left Category Rail (shown after selecting Faculty or Research Scholar) */}
-          {hasSelectedTrack && (
+          {/* Left Category Rail (shown after clicking Next on Track selection) */}
+          {hasConfirmedTrack && (
             <aside className="w-full shrink-0 lg:sticky lg:top-20 lg:w-64">
               <nav
                 aria-label="Application sections"
@@ -774,7 +778,7 @@ export default function ApplyPage() {
           {/* Main Single-Column Reading Area */}
           <div
             className={
-              hasSelectedTrack
+              hasConfirmedTrack
                 ? 'min-w-0 flex-1 max-w-3xl'
                 : 'mx-auto w-full max-w-xl'
             }
@@ -787,9 +791,9 @@ export default function ApplyPage() {
                     Profile &amp; Award Track
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    {hasSelectedTrack
+                    {hasConfirmedTrack
                       ? 'Select your track and complete your institutional particulars.'
-                      : 'Choose your track to continue.'}
+                      : 'Choose Faculty or Research Scholar, then click Next to continue.'}
                   </p>
                 </div>
 
@@ -825,7 +829,7 @@ export default function ApplyPage() {
                         }`}
                       >
                         <p className="text-sm font-semibold">{item.title}</p>
-                        {hasSelectedTrack && (
+                        {hasConfirmedTrack && (
                           <p
                             className={`mt-0.5 text-[11px] ${
                               selected ? 'text-slate-200' : 'text-slate-500'
@@ -839,7 +843,19 @@ export default function ApplyPage() {
                   })}
                 </div>
 
-                {hasSelectedTrack && (
+                {!hasConfirmedTrack && hasSelectedTrack && (
+                  <div className="flex justify-end border-t border-slate-200 pt-4">
+                    <button
+                      type="button"
+                      onClick={() => setTrackConfirmed(true)}
+                      className="rounded-md bg-navy-800 px-5 py-2 text-xs font-medium text-white transition hover:bg-navy-900 cursor-pointer"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+
+                {hasConfirmedTrack && (
                   <>
 
                 {/* Application Option Toggle */}
@@ -1607,7 +1623,7 @@ export default function ApplyPage() {
       )}
 
       {/* Quiet Sticky Bottom Bar */}
-      {hasSelectedTrack && (
+      {hasConfirmedTrack && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
             <div className="flex items-center gap-4 text-xs">
