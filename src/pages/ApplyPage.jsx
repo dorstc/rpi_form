@@ -1216,6 +1216,12 @@ export default function ApplyPage() {
                                             entry.metadata?.event_role
                                               ? `Role: ${entry.metadata.event_role}`
                                               : null,
+                                            entry.metadata?.grant_purpose
+                                              ? `Purpose: ${entry.metadata.grant_purpose}`
+                                              : null,
+                                            entry.metadata?.organized_by
+                                              ? `Organized by: ${entry.metadata.organized_by}`
+                                              : null,
                                             entry.metadata?.quantity > 1
                                               ? `n = ${entry.metadata.quantity}`
                                               : null,

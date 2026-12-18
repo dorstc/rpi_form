@@ -115,6 +115,13 @@ export default function AddEntryDrawer({
     category === 'F' && subcategory === 'RESEARCH_INFRA_20L';
   const isEventOrganized =
     category === 'F' && subcategory === 'EVENT_ORGANIZED';
+  const isScholarTravelGrant =
+    category === 'G' && subcategory === 'SCHOLAR_TRAVEL_GRANT';
+  const isPaperPresentation =
+    category === 'G' &&
+    ['NATL_PAPER_PRESENTATION', 'INTL_PAPER_PRESENTATION'].includes(
+      subcategory
+    );
 
   const minDate = settings?.assessment_start || '2025-12-01';
   const maxDate = settings?.assessment_end || '2026-11-30';
@@ -153,6 +160,8 @@ export default function AddEntryDrawer({
   const [infraAmount, setInfraAmount] = useState('');
   const [eventType, setEventType] = useState('');
   const [eventRole, setEventRole] = useState('');
+  const [grantPurpose, setGrantPurpose] = useState('');
+  const [organizedBy, setOrganizedBy] = useState('');
   const [exatUrl, setExatUrl] = useState('');
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState([]);
@@ -284,6 +293,8 @@ export default function AddEntryDrawer({
       );
       setEventType(meta.event_type || '');
       setEventRole(meta.event_role || '');
+      setGrantPurpose(meta.grant_purpose || '');
+      setOrganizedBy(meta.organized_by || '');
       setExatUrl(initialEntry.exat_url || '');
       setFiles(Array.isArray(initialEntry.files) ? initialEntry.files : []);
       setLinks(Array.isArray(initialEntry.links) ? initialEntry.links : []);
@@ -319,6 +330,8 @@ export default function AddEntryDrawer({
       setInfraAmount('');
       setEventType('');
       setEventRole('');
+      setGrantPurpose('');
+      setOrganizedBy('');
       setExatUrl('');
       setFiles([]);
       setLinks([]);
@@ -628,6 +641,17 @@ export default function AddEntryDrawer({
           ? {
               event_type: eventType.trim(),
               event_role: eventRole.trim(),
+            }
+          : {}),
+        ...(isScholarTravelGrant
+          ? {
+              grant_purpose: grantPurpose.trim(),
+              funded_by: fundedBy.trim(),
+            }
+          : {}),
+        ...(isPaperPresentation
+          ? {
+              organized_by: organizedBy.trim(),
             }
           : {}),
         annualized_amount: isProjectSlab ? fundingCalc?.annualizedAmount : undefined,
@@ -1042,6 +1066,10 @@ export default function AddEntryDrawer({
           ? 'Enter the Source of Fund.'
           : isEventOrganized
           ? 'Enter the Name of the Event organized.'
+          : isScholarTravelGrant
+          ? 'Enter the Name of Grant/Fund Received.'
+          : isPaperPresentation
+          ? 'Enter the Name of Event.'
           : 'Enter an achievement title or citation.'
       );
       return;
@@ -1163,6 +1191,22 @@ export default function AddEntryDrawer({
       }
     }
 
+    if (isScholarTravelGrant) {
+      if (!grantPurpose.trim()) {
+        setErrorMsg('Enter the Purpose of Grant/Fund.');
+        return;
+      }
+      if (!fundedBy.trim()) {
+        setErrorMsg('Enter who funded the grant/fund (Funded by).');
+        return;
+      }
+    }
+
+    if (isPaperPresentation && !organizedBy.trim()) {
+      setErrorMsg('Enter who organized the event (Organized by).');
+      return;
+    }
+
     if (files.length === 0 && links.length === 0) {
       setErrorMsg('Attach at least one evidence file or external hyperlink.');
       return;
@@ -1274,6 +1318,10 @@ export default function AddEntryDrawer({
                     ? 'Source of Fund'
                     : isEventOrganized
                     ? 'Name of the Event organized'
+                    : isScholarTravelGrant
+                    ? 'Name of Grant/Fund Received'
+                    : isPaperPresentation
+                    ? 'Name of Event'
                     : 'Title / Citation'}{' '}
                   {isVacancyEntry ? (
                     <span className="text-slate-400">(optional)</span>
@@ -1306,6 +1354,10 @@ export default function AddEntryDrawer({
                       ? 'Enter source of fund'
                       : isEventOrganized
                       ? 'Enter name of the event organized'
+                      : isScholarTravelGrant
+                      ? 'Enter name of grant / fund received'
+                      : isPaperPresentation
+                      ? 'Enter name of conference / event'
                       : 'Paper, project, patent, or award title'
                   }
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
@@ -1335,7 +1387,7 @@ export default function AddEntryDrawer({
                     ? 'Date of Hoisting'
                     : isResearchInfra
                     ? 'Date of Funding'
-                    : isEventOrganized
+                    : isEventOrganized || isPaperPresentation
                     ? 'Date of Event'
                     : 'Date'}
                 </label>
@@ -2196,6 +2248,53 @@ export default function AddEntryDrawer({
             </div>
           )}
 
+          {isScholarTravelGrant && (
+            <div className="border-t border-slate-200 pt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Purpose of Grant/Fund <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={grantPurpose}
+                  onChange={(e) => setGrantPurpose(e.target.value)}
+                  placeholder="e.g., International conference travel, fellowship"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Funded by <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={fundedBy}
+                  onChange={(e) => setFundedBy(e.target.value)}
+                  placeholder="Funding agency / organization"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {isPaperPresentation && (
+            <div className="border-t border-slate-200 pt-4">
+              <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                Organized by <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                value={organizedBy}
+                onChange={(e) => setOrganizedBy(e.target.value)}
+                placeholder="Host institution, society, or department"
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                required
+              />
+            </div>
+          )}
+
           {!isPhdAwarded && (
             <>
               {!isBookChapter && (
@@ -2211,7 +2310,10 @@ export default function AddEntryDrawer({
                       ? 'Any Particulars on Guideship'
                       : isResearchInfra
                       ? 'Particulars like infrastructure details'
-                      : isMoocNptel || isEventOrganized
+                      : isMoocNptel ||
+                        isEventOrganized ||
+                        isScholarTravelGrant ||
+                        isPaperPresentation
                       ? 'Particulars'
                       : 'Particulars (Journal / Agency / Patent No.)'}
                   </label>
@@ -2234,6 +2336,10 @@ export default function AddEntryDrawer({
                         ? 'Course duration, credits, or enrollment details'
                         : isEventOrganized
                         ? 'Participant count, speakers, or sponsor details'
+                        : isScholarTravelGrant
+                        ? 'Grant amount, sanction letter no., or travel location'
+                        : isPaperPresentation
+                        ? 'Title of paper presented or session details'
                         : 'Optional identifying details'
                     }
                     className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
