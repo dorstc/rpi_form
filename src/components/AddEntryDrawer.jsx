@@ -1087,6 +1087,8 @@ export default function AddEntryDrawer({
           ? 'Enter the Name of Event.'
           : isProjectSubmission
           ? 'Enter the Title of Project.'
+          : isProjectSlab
+          ? 'Enter the Name of Project.'
           : isTechTransfer
           ? 'Enter the Name the Knowledge Transfer.'
           : 'Enter an achievement title or citation.'
@@ -1353,6 +1355,8 @@ export default function AddEntryDrawer({
                     ? 'Name of Event'
                     : isProjectSubmission
                     ? 'Title of Project'
+                    : isProjectSlab
+                    ? 'Name of Project'
                     : isTechTransfer
                     ? 'Name the Knowledge Transfer'
                     : 'Title / Citation'}{' '}
@@ -1393,6 +1397,8 @@ export default function AddEntryDrawer({
                       ? 'Enter name of conference / event'
                       : isProjectSubmission
                       ? 'Enter title of project'
+                      : isProjectSlab
+                      ? 'Enter name of project'
                       : isTechTransfer
                       ? 'Enter name of technology transfer or commercialization'
                       : 'Paper, project, patent, or award title'
