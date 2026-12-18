@@ -102,6 +102,7 @@ export default function AddEntryDrawer({
   const isFiledPatent = category === 'C' && subcategory === 'FILED_PATENT';
   const isPatent = isGrantedPatent || isFiledPatent;
   const isConsultancy = category === 'C' && subcategory === 'CONSULTANCY';
+  const isTechTransfer = category === 'C' && subcategory === 'TECH_TRANSFER';
   const isQuantityBased = QUANTITY_SUBCATEGORIES.includes(subcategory);
   const isPhdAwarded = category === 'D' && subcategory === 'PHD_AWARDED';
   const isVacancyEntry =
@@ -1083,6 +1084,8 @@ export default function AddEntryDrawer({
           ? 'Enter the Name of Event.'
           : isProjectSubmission
           ? 'Enter the Title of Project.'
+          : isTechTransfer
+          ? 'Enter the Name the Knowledge Transfer.'
           : 'Enter an achievement title or citation.'
       );
       return;
@@ -1347,6 +1350,8 @@ export default function AddEntryDrawer({
                     ? 'Name of Event'
                     : isProjectSubmission
                     ? 'Title of Project'
+                    : isTechTransfer
+                    ? 'Name the Knowledge Transfer'
                     : 'Title / Citation'}{' '}
                   {isVacancyEntry ? (
                     <span className="text-slate-400">(optional)</span>
@@ -1385,6 +1390,8 @@ export default function AddEntryDrawer({
                       ? 'Enter name of conference / event'
                       : isProjectSubmission
                       ? 'Enter title of project'
+                      : isTechTransfer
+                      ? 'Enter name of technology transfer or commercialization'
                       : 'Paper, project, patent, or award title'
                   }
                   className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
