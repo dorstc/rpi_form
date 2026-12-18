@@ -137,8 +137,8 @@ export default function AddEntryDrawer({
   const [authorRole, setAuthorRole] = useState('P1');
 
   // Journal author checkboxes & count
-  const [totalAuthors, setTotalAuthors] = useState('1');
-  const [isFirstAuthor, setIsFirstAuthor] = useState(true);
+  const [totalAuthors, setTotalAuthors] = useState('');
+  const [isFirstAuthor, setIsFirstAuthor] = useState(false);
   const [isCorrespondingAuthor, setIsCorrespondingAuthor] = useState(false);
   const [isCoAuthor, setIsCoAuthor] = useState(false);
   const [firstAndCorrespondingSame, setFirstAndCorrespondingSame] = useState(false);
@@ -310,8 +310,8 @@ export default function AddEntryDrawer({
       setTitle('');
       setEventDate('');
       setAuthorRole('P1');
-      setTotalAuthors('1');
-      setIsFirstAuthor(true);
+      setTotalAuthors('');
+      setIsFirstAuthor(false);
       setIsCorrespondingAuthor(false);
       setIsCoAuthor(false);
       setFirstAndCorrespondingSame(false);
@@ -358,16 +358,19 @@ export default function AddEntryDrawer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, uploadingFiles, onClose]);
 
-  const parsedTotalAuthors = Math.max(1, parseInt(totalAuthors, 10) || 1);
+  const rawAuthorCount = parseInt(totalAuthors, 10);
+  const parsedTotalAuthors =
+    Number.isFinite(rawAuthorCount) && rawAuthorCount >= 1
+      ? rawAuthorCount
+      : 1;
+  const isSingleAuthor =
+    Number.isFinite(rawAuthorCount) && rawAuthorCount === 1;
 
   function handleTotalAuthorsChange(val) {
     setTotalAuthors(val);
     const n = parseInt(val, 10);
     if (n === 1) {
       setIsCoAuthor(false);
-      if (!isFirstAuthor && !isCorrespondingAuthor) {
-        setIsFirstAuthor(true);
-      }
     }
   }
 
@@ -1264,7 +1267,7 @@ export default function AddEntryDrawer({
   }
 
   const leadChecked = isFirstAuthor || isCorrespondingAuthor;
-  const coAuthorDisabled = leadChecked || parsedTotalAuthors === 1;
+  const coAuthorDisabled = leadChecked || isSingleAuthor;
   const leadDisabled = isCoAuthor;
 
   return (
@@ -1549,6 +1552,7 @@ export default function AddEntryDrawer({
                   step="1"
                   value={totalAuthors}
                   onChange={(e) => handleTotalAuthorsChange(e.target.value)}
+                  placeholder="e.g., 2"
                   className="w-24 rounded-md border border-slate-300 px-3 py-1.5 text-sm tabular-nums focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
                   required
                 />
@@ -1556,7 +1560,7 @@ export default function AddEntryDrawer({
 
               <div className="space-y-2">
                 <p className="text-xs font-medium text-slate-700">
-                  Your Role in this Paper <span className="text-rose-600">*</span>
+                  Authorship Role <span className="text-rose-600">*</span>
                 </p>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -1576,7 +1580,7 @@ export default function AddEntryDrawer({
                       onChange={(e) => handleToggleFirst(e.target.checked)}
                       className="h-4 w-4 rounded accent-navy-800"
                     />
-                    <span>First author</span>
+                    <span>First Author</span>
                   </label>
 
                   <label
@@ -1595,7 +1599,7 @@ export default function AddEntryDrawer({
                       onChange={(e) => handleToggleCorresponding(e.target.checked)}
                       className="h-4 w-4 rounded accent-navy-800"
                     />
-                    <span>Corresponding author</span>
+                    <span>Corresponding Author</span>
                   </label>
 
                   <label
@@ -1614,7 +1618,7 @@ export default function AddEntryDrawer({
                       onChange={(e) => handleToggleCoAuthor(e.target.checked)}
                       className="h-4 w-4 rounded accent-navy-800"
                     />
-                    <span>Co-author</span>
+                    <span>Co-Author</span>
                   </label>
                 </div>
               </div>
