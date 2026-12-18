@@ -1394,7 +1394,7 @@ export default function AddEntryDrawer({
 
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                  {isBookOrChapter
+                  {isJournalPaper || isBookOrChapter
                     ? 'Date of Publication'
                     : isGrantedPatent
                     ? 'Date of Granting'
