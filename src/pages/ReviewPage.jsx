@@ -20,6 +20,7 @@ import {
   getDrivePreviewUrl,
   markApplicationReviewComplete,
   saveAchievementReview,
+  updateAchievementMetadata,
 } from '../lib/reviews';
 import {
   APPLICATION_OPTIONS,
@@ -329,6 +330,35 @@ export default function ReviewPage() {
       verified_points: Number(entry.claimed_points) || 0,
       review_reason: '',
     });
+  }
+
+  async function handleToggleSameFirstCorresponding(entry) {
+    setErrorMsg('');
+    setSavingEntryId(entry.id);
+    try {
+      const nextSame = !Boolean(entry.metadata?.first_and_corresponding_same);
+      const nextMeta = {
+        ...(entry.metadata || {}),
+        first_and_corresponding_same: nextSame,
+      };
+      const updatedRow = await updateAchievementMetadata(entry.id, nextMeta);
+      setApplications((prev) =>
+        prev.map((app) => {
+          if (app.id !== selectedApp?.id) return app;
+          return {
+            ...app,
+            achievements: (app.achievements || []).map((item) =>
+              item.id === entry.id ? { ...item, ...updatedRow } : item
+            ),
+          };
+        })
+      );
+      showToast('Co-author incentive split updated');
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not update co-author split.');
+    } finally {
+      setSavingEntryId(null);
+    }
   }
 
   function openItemAction(entry, mode) {
@@ -1024,6 +1054,41 @@ export default function ReviewPage() {
                                                 }`
                                               : entryAssessment.incentiveReason}
                                           </p>
+                                          {Number(entry.metadata?.total_authors) >= 3 &&
+                                            entry.metadata?.is_co_author &&
+                                            !entry.metadata?.is_first_author &&
+                                            !entry.metadata?.is_corresponding_author && (
+                                              <label
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="inline-flex items-center gap-1.5 pt-1 text-[11px] text-slate-700 cursor-pointer"
+                                              >
+                                                <input
+                                                  type="checkbox"
+                                                  disabled={isSavingThis}
+                                                  checked={Boolean(
+                                                    entry.metadata
+                                                      ?.first_and_corresponding_same
+                                                  )}
+                                                  onChange={() =>
+                                                    handleToggleSameFirstCorresponding(
+                                                      entry
+                                                    )
+                                                  }
+                                                  className="h-3.5 w-3.5 rounded accent-navy-800"
+                                                />
+                                                <span>
+                                                  First &amp; Corresponding Author are
+                                                  same person (30% shared among{' '}
+                                                  {Math.max(
+                                                    1,
+                                                    Number(
+                                                      entry.metadata.total_authors
+                                                    ) - 1
+                                                  )}{' '}
+                                                  co-authors)
+                                                </span>
+                                              </label>
+                                            )}
                                         </div>
                                       )}
 

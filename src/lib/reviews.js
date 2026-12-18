@@ -135,6 +135,31 @@ export async function saveAchievementReview(
 }
 
 /**
+ * Update metadata on an achievement entry (e.g., reviewer adjusting 3+ author co-author split).
+ */
+export async function updateAchievementMetadata(achievementId, metadata) {
+  if (!supabase || !isSupabaseConfigured) {
+    throw new Error('Supabase is not configured in .env.');
+  }
+
+  const { data, error } = await supabase
+    .from('achievements')
+    .update({
+      metadata,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', achievementId)
+    .select('*')
+    .single();
+
+  if (error) {
+    throw new Error(`Failed to update item metadata: ${error.message}`);
+  }
+
+  return data;
+}
+
+/**
  * Finalize application review: saves status = 'completed', reviewed_by, reviewed_at,
  * verified_category_totals, verified_category_a, and verified_rpi.
  */
