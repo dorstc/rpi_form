@@ -12,12 +12,16 @@ import {
   fetchAwardSettings,
 } from '../lib/applications';
 import { fetchDepartments } from '../lib/departments';
-import { APPLICATION_OPTIONS, TRACKS } from '../lib/scoring';
+import {
+  TRACKS,
+  parseApplicationPurpose,
+} from '../lib/scoring';
 
 const TABS = [
   { id: 'college_faculty', label: 'College Best Faculty' },
   { id: 'dept_faculty', label: 'Dept Best Faculty' },
   { id: 'dept_scholar', label: 'Dept Best Scholar' },
+  { id: 'lifetime_faculty', label: 'Best Researcher (Lifetime)' },
 ];
 
 function RankedTable({ rows, benchmark, showDepartment = true }) {
@@ -170,9 +174,8 @@ export default function LeaderboardPage() {
   const collegeFacultyRows = useMemo(() => {
     const filtered = applications.filter((app) => {
       if (app.track !== TRACKS.FACULTY) return false;
-      if (app.application_option === APPLICATION_OPTIONS.INCENTIVE_ONLY) {
-        return false;
-      }
+      const purpose = parseApplicationPurpose(app.application_option, app.track);
+      if (!purpose.annual) return false;
       if (settings.exclude_previous_college_winners && app.previous_college_winner) {
         return false;
       }
@@ -180,6 +183,23 @@ export default function LeaderboardPage() {
     });
     return sortApplicationsByRpiAndCatA(filtered);
   }, [applications, settings.exclude_previous_college_winners]);
+
+  const lifetimeFacultyRows = useMemo(() => {
+    const filtered = applications
+      .filter((app) => {
+        if (app.track !== TRACKS.FACULTY) return false;
+        return parseApplicationPurpose(app.application_option, app.track).lifetime;
+      })
+      .map((app) => {
+        const lt = app.verified_category_totals?._lifetime;
+        return {
+          ...app,
+          verified_rpi: lt?.rpi ?? app.verified_rpi ?? 0,
+          verified_cat_a: lt?.catA ?? getVerifiedCatA(app),
+        };
+      });
+    return sortApplicationsByRpiAndCatA(filtered);
+  }, [applications]);
 
   const departmentOptions = useMemo(() => {
     const set = new Set(departments.map((d) => d.name));
@@ -194,9 +214,8 @@ export default function LeaderboardPage() {
       activeTab === 'dept_scholar' ? TRACKS.SCHOLAR : TRACKS.FACULTY;
     const trackRows = applications.filter((app) => {
       if (app.track !== targetTrack) return false;
-      if (app.application_option === APPLICATION_OPTIONS.INCENTIVE_ONLY) {
-        return false;
-      }
+      const purpose = parseApplicationPurpose(app.application_option, app.track);
+      if (!purpose.annual) return false;
       if (
         selectedDepartment !== 'ALL' &&
         (app.department || '').toLowerCase() !== selectedDepartment.toLowerCase()
@@ -318,7 +337,24 @@ export default function LeaderboardPage() {
                 })}
               </div>
 
-              {(activeTab === 'dept_faculty' || activeTab === 'dept_scholar') && (
+              {activeTab === 'lifetime_faculty' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>
+                    Career-wide verified credentials across Categories A–F (all dates).
+                  </span>
+                  <span>{lifetimeFacultyRows.length} ranked</span>
+                </div>
+
+                <RankedTable
+                  rows={lifetimeFacultyRows}
+                  benchmark={0}
+                  showDepartment
+                />
+              </div>
+            )}
+
+            {(activeTab === 'dept_faculty' || activeTab === 'dept_scholar') && (
                 <div className="pb-2 sm:pb-1">
                   <select
                     value={selectedDepartment}
@@ -355,6 +391,23 @@ export default function LeaderboardPage() {
                 <RankedTable
                   rows={collegeFacultyRows}
                   benchmark={settings.min_rpi_college_faculty}
+                  showDepartment
+                />
+              </div>
+            )}
+
+            {activeTab === 'lifetime_faculty' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                  <span>
+                    Career-wide verified credentials across Categories A–F (all dates).
+                  </span>
+                  <span>{lifetimeFacultyRows.length} ranked</span>
+                </div>
+
+                <RankedTable
+                  rows={lifetimeFacultyRows}
+                  benchmark={0}
                   showDepartment
                 />
               </div>

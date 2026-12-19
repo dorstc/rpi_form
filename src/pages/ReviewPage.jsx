@@ -29,8 +29,12 @@ import {
   TRACKS,
   calculateApplicationIncentives,
   calculateRPIGrantBreakdown,
+  filterEntriesForAnnualPeriod,
+  formatApplicationOptionLabel,
   getActiveCategoriesForTrack,
   getEntryAssessment,
+  isDateInAnnualWindow,
+  parseApplicationPurpose,
 } from '../lib/scoring';
 
 const REJECTION_PRESETS = [
@@ -67,6 +71,93 @@ function ItemStatusPill({ status }) {
     <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
       Pending
     </span>
+  );
+}
+
+function ScoringBreakdownCard({
+  title,
+  track,
+  applicationOption,
+  entries = [],
+  claimedSummary,
+  verifiedSummary,
+  reviewedCount,
+  totalCount,
+}) {
+  const activeCats = getActiveCategoriesForTrack(track, applicationOption);
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+      <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+          {title}
+        </h2>
+        <span className="tabular-nums text-[11px] text-slate-500">
+          {reviewedCount} / {totalCount} items reviewed
+        </span>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-left text-xs">
+          <thead>
+            <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+              <th className="px-4 py-2.5">Category</th>
+              <th className="px-3 py-2.5 text-right">Items</th>
+              <th className="px-3 py-2.5 text-right">Weight</th>
+              <th className="px-3 py-2.5 text-right">Claimed</th>
+              <th className="px-4 py-2.5 text-right">Verified</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {Object.values(CATEGORIES).map((cat) => {
+              const applicable = activeCats.includes(cat.code);
+              const count = entries.filter((e) => e.category === cat.code).length;
+              const claimedRaw = claimedSummary.categoryTotals[cat.code] || 0;
+              const claimedW = claimedSummary.weightedTotals[cat.code] || 0;
+              const verifiedRaw = verifiedSummary.categoryTotals[cat.code] || 0;
+              const verifiedW = verifiedSummary.weightedTotals[cat.code] || 0;
+
+              return (
+                <tr
+                  key={cat.code}
+                  className={applicable ? '' : 'text-slate-400 bg-slate-50/50'}
+                >
+                  <td className="px-4 py-2.5 font-medium text-slate-900">
+                    <span className={applicable ? 'text-navy-800' : 'text-slate-400'}>
+                      {cat.code}.
+                    </span>{' '}
+                    {cat.name}
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">{count}</td>
+                  <td className="px-3 py-2.5 text-right tabular-nums">
+                    {applicable ? cat.weightLabel : 'N/A'}
+                  </td>
+                  <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">
+                    {applicable ? `${claimedRaw} (${claimedW.toFixed(2)})` : '—'}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-slate-900">
+                    {applicable ? `${verifiedRaw} (${verifiedW.toFixed(2)})` : '—'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot>
+            <tr className="border-t border-slate-300 bg-slate-50/80 font-semibold text-slate-900">
+              <td className="px-4 py-3">Total RPI Score</td>
+              <td className="px-3 py-3 text-right tabular-nums">{entries.length}</td>
+              <td className="px-3 py-3 text-right text-slate-400">—</td>
+              <td className="px-3 py-3 text-right tabular-nums text-slate-700">
+                {claimedSummary.rpi.toFixed(2)}
+              </td>
+              <td className="px-4 py-3 text-right tabular-nums text-sm text-navy-800">
+                {verifiedSummary.rpi.toFixed(2)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -250,7 +341,37 @@ export default function ReviewPage() {
   const activePreviewUrl = getDrivePreviewUrl(activeFile);
   const activeFileId = extractDriveFileId(activeFile);
 
-  const claimedSummary = useMemo(() => {
+  const reviewPurpose = useMemo(() => {
+    if (!selectedApp) {
+      return { incentiveOnly: false, annual: true, lifetime: false };
+    }
+    return parseApplicationPurpose(
+      selectedApp.application_option,
+      selectedApp.track
+    );
+  }, [selectedApp]);
+
+  const annualEntries = useMemo(() => {
+    if (!selectedApp) return [];
+    const raw = filterEntriesForAnnualPeriod(selectedApp.achievements || []);
+    return reviewPurpose.incentiveOnly
+      ? raw.filter((e) => String(e.category || '').toUpperCase() === 'A')
+      : raw;
+  }, [selectedApp, reviewPurpose.incentiveOnly]);
+
+  const annualClaimedSummary = useMemo(() => {
+    if (!selectedApp) return null;
+    return calculateRPIGrantBreakdown(annualEntries, selectedApp.track, {
+      useVerified: false,
+    });
+  }, [selectedApp, annualEntries]);
+
+  const annualVerifiedSummary = useMemo(() => {
+    if (!selectedApp) return null;
+    return computeVerifiedSummary(annualEntries, selectedApp.track);
+  }, [selectedApp, annualEntries]);
+
+  const lifetimeClaimedSummary = useMemo(() => {
     if (!selectedApp) return null;
     return calculateRPIGrantBreakdown(
       selectedApp.achievements || [],
@@ -259,7 +380,7 @@ export default function ReviewPage() {
     );
   }, [selectedApp]);
 
-  const liveSummary = useMemo(() => {
+  const lifetimeVerifiedSummary = useMemo(() => {
     if (!selectedApp) return null;
     return computeVerifiedSummary(
       selectedApp.achievements || [],
@@ -267,9 +388,22 @@ export default function ReviewPage() {
     );
   }, [selectedApp]);
 
+  // Primary summary stored in verified_rpi / verified_cat_a (Annual unless Lifetime-only)
+  const claimedSummary =
+    reviewPurpose.lifetime && !reviewPurpose.annual
+      ? lifetimeClaimedSummary
+      : annualClaimedSummary;
+
+  const liveSummary =
+    reviewPurpose.lifetime && !reviewPurpose.annual
+      ? lifetimeVerifiedSummary
+      : annualVerifiedSummary;
+
   const incentiveSummary = useMemo(() => {
     if (!selectedApp) return null;
-    return calculateApplicationIncentives(selectedApp.achievements || []);
+    return calculateApplicationIncentives(selectedApp.achievements || [], {
+      annualOnly: true,
+    });
   }, [selectedApp]);
 
   const groupedAchievements = useMemo(() => {
@@ -415,11 +549,12 @@ export default function ReviewPage() {
   }
 
   async function handleCompleteReview() {
-    if (!selectedApp || !liveSummary) return;
+    if (!selectedApp || !liveSummary || !lifetimeVerifiedSummary) return;
     setErrorMsg('');
 
-    if (!liveSummary.allReviewed) {
-      const remaining = liveSummary.totalCount - liveSummary.reviewedCount;
+    if (!lifetimeVerifiedSummary.allReviewed) {
+      const remaining =
+        lifetimeVerifiedSummary.totalCount - lifetimeVerifiedSummary.reviewedCount;
       setErrorMsg(
         `Review all remaining achievements before completing (${remaining} pending).`
       );
@@ -432,6 +567,7 @@ export default function ReviewPage() {
         verifiedCategoryTotals: liveSummary.categoryTotals,
         verifiedCategoryA: liveSummary.verifiedCategoryA,
         verifiedRpi: liveSummary.rpi,
+        lifetimeSummary: reviewPurpose.lifetime ? lifetimeVerifiedSummary : null,
         reviewedBy: user?.email,
       });
 
@@ -634,18 +770,18 @@ export default function ReviewPage() {
                     <h1 className="text-lg font-semibold text-slate-900">
                       {selectedApp.applicant_name || selectedApp.applicant_email}
                     </h1>
-                    {selectedApp.application_option ===
-                    APPLICATION_OPTIONS.INCENTIVE_ONLY ? (
-                      <span className="rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
-                        Publication Incentive Only
-                      </span>
-                    ) : (
-                      <span className="rounded bg-navy-50 px-2 py-0.5 text-[11px] font-medium text-navy-800">
-                        {selectedApp.track === TRACKS.SCHOLAR
-                          ? 'Best Research Scholar Award'
-                          : 'Best Researcher Award'}
-                      </span>
-                    )}
+                    <span
+                      className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                        reviewPurpose.incentiveOnly
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-navy-50 text-navy-800'
+                      }`}
+                    >
+                      {formatApplicationOptionLabel(
+                        selectedApp.application_option,
+                        selectedApp.track
+                      )}
+                    </span>
                   </div>
                   <p className="text-xs text-slate-500">
                     {selectedApp.applicant_email} · {selectedApp.department} ·{' '}
@@ -658,24 +794,51 @@ export default function ReviewPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-5">
-                  <div className="text-right text-xs">
-                    <p className="text-slate-500">Claimed RPI</p>
-                    <p className="tabular-nums font-semibold text-slate-700">
-                      {claimedSummary.rpi.toFixed(2)}
-                    </p>
-                  </div>
-                  <div className="text-right text-xs">
-                    <p className="text-slate-500">Verified Cat. A</p>
-                    <p className="tabular-nums font-semibold text-slate-900">
-                      {liveSummary.verifiedCategoryA} pts
-                    </p>
-                  </div>
-                  <div className="text-right text-xs">
-                    <p className="text-slate-500">Verified RPI</p>
-                    <p className="tabular-nums text-base font-semibold text-navy-800">
-                      {liveSummary.rpi.toFixed(2)}
-                    </p>
-                  </div>
+                  {reviewPurpose.annual && reviewPurpose.lifetime ? (
+                    <>
+                      <div className="text-right text-xs">
+                        <p className="text-slate-500">Verified Annual RPI</p>
+                        <p className="tabular-nums text-base font-semibold text-navy-800">
+                          {annualVerifiedSummary.rpi.toFixed(2)}
+                        </p>
+                      </div>
+                      <div className="text-right text-xs">
+                        <p className="text-slate-500">Verified Lifetime RPI</p>
+                        <p className="tabular-nums text-base font-semibold text-slate-900">
+                          {lifetimeVerifiedSummary.rpi.toFixed(2)}
+                        </p>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-right text-xs">
+                        <p className="text-slate-500">
+                          {reviewPurpose.lifetime
+                            ? 'Claimed Lifetime RPI'
+                            : 'Claimed RPI'}
+                        </p>
+                        <p className="tabular-nums font-semibold text-slate-700">
+                          {claimedSummary.rpi.toFixed(2)}
+                        </p>
+                      </div>
+                      <div className="text-right text-xs">
+                        <p className="text-slate-500">Verified Cat. A</p>
+                        <p className="tabular-nums font-semibold text-slate-900">
+                          {liveSummary.verifiedCategoryA} pts
+                        </p>
+                      </div>
+                      <div className="text-right text-xs">
+                        <p className="text-slate-500">
+                          {reviewPurpose.lifetime
+                            ? 'Verified Lifetime RPI'
+                            : 'Verified RPI'}
+                        </p>
+                        <p className="tabular-nums text-base font-semibold text-navy-800">
+                          {liveSummary.rpi.toFixed(2)}
+                        </p>
+                      </div>
+                    </>
+                  )}
                   <div className="text-right text-xs">
                     <p className="text-slate-500">Verified Incentive</p>
                     <p className="tabular-nums text-base font-semibold text-slate-900">
@@ -701,96 +864,56 @@ export default function ReviewPage() {
 
               {/* Split View: Left = Scoring Breakdown Table + Items | Right = PDF/Evidence Preview */}
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                {/* Left Column: Breakdown Table & Verification Items */}
+                {/* Left Column: Breakdown Table(s) & Verification Items */}
                 <div className="space-y-6 xl:col-span-7">
-                  {/* Scoring Breakdown Table (A–G) */}
-                  <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-                    <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                        1. Research Award Assessment (Categories A–G)
-                      </h2>
-                      <span className="tabular-nums text-[11px] text-slate-500">
-                        {liveSummary.reviewedCount} / {liveSummary.totalCount} items reviewed
-                      </span>
-                    </div>
+                  {reviewPurpose.incentiveOnly && (
+                    <ScoringBreakdownCard
+                      title="1. Category A Assessment (01-12-2025 to 30-11-2026)"
+                      track={selectedApp.track}
+                      applicationOption={selectedApp.application_option}
+                      entries={annualEntries}
+                      claimedSummary={annualClaimedSummary}
+                      verifiedSummary={annualVerifiedSummary}
+                      reviewedCount={lifetimeVerifiedSummary.reviewedCount}
+                      totalCount={lifetimeVerifiedSummary.totalCount}
+                    />
+                  )}
 
-                    <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
-                            <th className="px-4 py-2.5">Category</th>
-                            <th className="px-3 py-2.5 text-right">Items</th>
-                            <th className="px-3 py-2.5 text-right">Weight</th>
-                            <th className="px-3 py-2.5 text-right">Claimed</th>
-                            <th className="px-4 py-2.5 text-right">Verified</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200">
-                          {Object.values(CATEGORIES).map((cat) => {
-                            const activeCats = getActiveCategoriesForTrack(
-                              selectedApp.track,
-                              selectedApp.application_option
-                            );
-                            const applicable = activeCats.includes(cat.code);
-                            const count = (selectedApp.achievements || []).filter(
-                              (e) => e.category === cat.code
-                            ).length;
-                            const claimedRaw =
-                              claimedSummary.categoryTotals[cat.code] || 0;
-                            const claimedW =
-                              claimedSummary.weightedTotals[cat.code] || 0;
-                            const verifiedRaw = liveSummary.categoryTotals[cat.code] || 0;
-                            const verifiedW = liveSummary.weightedTotals[cat.code] || 0;
+                  {!reviewPurpose.incentiveOnly && reviewPurpose.annual && (
+                    <ScoringBreakdownCard
+                      title={
+                        reviewPurpose.lifetime
+                          ? '1A. Best Researcher Award — Annual (01-12-2025 to 30-11-2026)'
+                          : selectedApp.track === TRACKS.SCHOLAR
+                          ? '1. Best Research Scholar Award (01-12-2025 to 30-11-2026)'
+                          : '1. Best Researcher Award — Annual (01-12-2025 to 30-11-2026)'
+                      }
+                      track={selectedApp.track}
+                      applicationOption={selectedApp.application_option}
+                      entries={annualEntries}
+                      claimedSummary={annualClaimedSummary}
+                      verifiedSummary={annualVerifiedSummary}
+                      reviewedCount={lifetimeVerifiedSummary.reviewedCount}
+                      totalCount={lifetimeVerifiedSummary.totalCount}
+                    />
+                  )}
 
-                            return (
-                              <tr
-                                key={cat.code}
-                                className={applicable ? '' : 'text-slate-400 bg-slate-50/50'}
-                              >
-                                <td className="px-4 py-2.5 font-medium text-slate-900">
-                                  <span className={applicable ? 'text-navy-800' : 'text-slate-400'}>
-                                    {cat.code}.
-                                  </span>{' '}
-                                  {cat.name}
-                                </td>
-                                <td className="px-3 py-2.5 text-right tabular-nums">
-                                  {count}
-                                </td>
-                                <td className="px-3 py-2.5 text-right tabular-nums">
-                                  {applicable ? cat.weightLabel : 'N/A'}
-                                </td>
-                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">
-                                  {applicable
-                                    ? `${claimedRaw} (${claimedW.toFixed(2)})`
-                                    : '—'}
-                                </td>
-                                <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-slate-900">
-                                  {applicable
-                                    ? `${verifiedRaw} (${verifiedW.toFixed(2)})`
-                                    : '—'}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                        <tfoot>
-                          <tr className="border-t border-slate-300 bg-slate-50/80 font-semibold text-slate-900">
-                            <td className="px-4 py-3">Total RPI Score</td>
-                            <td className="px-3 py-3 text-right tabular-nums">
-                              {(selectedApp.achievements || []).length}
-                            </td>
-                            <td className="px-3 py-3 text-right text-slate-400">—</td>
-                            <td className="px-3 py-3 text-right tabular-nums text-slate-700">
-                              {claimedSummary.rpi.toFixed(2)}
-                            </td>
-                            <td className="px-4 py-3 text-right tabular-nums text-sm text-navy-800">
-                              {liveSummary.rpi.toFixed(2)}
-                            </td>
-                          </tr>
-                        </tfoot>
-                      </table>
-                    </div>
-                  </div>
+                  {!reviewPurpose.incentiveOnly && reviewPurpose.lifetime && (
+                    <ScoringBreakdownCard
+                      title={
+                        reviewPurpose.annual
+                          ? '1B. Best Researcher Award — Lifetime (All Dates)'
+                          : '1. Best Researcher Award — Lifetime (All Dates)'
+                      }
+                      track={selectedApp.track}
+                      applicationOption={selectedApp.application_option}
+                      entries={selectedApp.achievements || []}
+                      claimedSummary={lifetimeClaimedSummary}
+                      verifiedSummary={lifetimeVerifiedSummary}
+                      reviewedCount={lifetimeVerifiedSummary.reviewedCount}
+                      totalCount={lifetimeVerifiedSummary.totalCount}
+                    />
+                  )}
 
                   {/* 2. Financial Incentive Assessment (Q1–Q4 Journals) */}
                   <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
@@ -881,11 +1004,28 @@ export default function ReviewPage() {
                               {group.code}. {group.category.name}
                             </span>
                             <span className="tabular-nums text-slate-500">
-                              Verified:{' '}
-                              <strong className="text-slate-800">
-                                {liveSummary.categoryTotals[group.code] || 0}
-                              </strong>{' '}
-                              pts
+                              {reviewPurpose.annual && reviewPurpose.lifetime ? (
+                                <>
+                                  Annual:{' '}
+                                  <strong className="text-slate-800">
+                                    {annualVerifiedSummary.categoryTotals[group.code] || 0}
+                                  </strong>{' '}
+                                  · Lifetime:{' '}
+                                  <strong className="text-slate-800">
+                                    {lifetimeVerifiedSummary.categoryTotals[group.code] ||
+                                      0}
+                                  </strong>{' '}
+                                  pts
+                                </>
+                              ) : (
+                                <>
+                                  Verified:{' '}
+                                  <strong className="text-slate-800">
+                                    {liveSummary.categoryTotals[group.code] || 0}
+                                  </strong>{' '}
+                                  pts
+                                </>
+                              )}
                             </span>
                           </div>
 
@@ -916,6 +1056,44 @@ export default function ReviewPage() {
                                           {subLabel}
                                         </span>
                                         <ItemStatusPill status={entry.review_status} />
+                                        {(() => {
+                                          const inAnnual =
+                                            entry.subcategory === 'PHD_AWARDED' &&
+                                            Array.isArray(entry.metadata?.phd_scholars) &&
+                                            entry.metadata.phd_scholars.length > 0
+                                              ? entry.metadata.phd_scholars.some((s) =>
+                                                  isDateInAnnualWindow(s?.defence_date)
+                                                )
+                                              : isDateInAnnualWindow(entry.event_date);
+                                          if (reviewPurpose.annual && reviewPurpose.lifetime) {
+                                            return (
+                                              <span
+                                                className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                                  inAnnual
+                                                    ? 'bg-navy-50 text-navy-800'
+                                                    : 'bg-slate-100 text-slate-600'
+                                                }`}
+                                              >
+                                                {inAnnual
+                                                  ? 'Annual + Lifetime'
+                                                  : 'Lifetime Only'}
+                                              </span>
+                                            );
+                                          }
+                                          if (
+                                            (reviewPurpose.annual ||
+                                              reviewPurpose.incentiveOnly) &&
+                                            !reviewPurpose.lifetime &&
+                                            !inAnnual
+                                          ) {
+                                            return (
+                                              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                                                Outside 2025–2026 Window
+                                              </span>
+                                            );
+                                          }
+                                          return null;
+                                        })()}
                                       </div>
 
                                       <p className="text-sm font-medium text-slate-900">

@@ -13,6 +13,7 @@ import { uploadEvidenceFile } from '../lib/driveUpload';
 import {
   CATEGORIES,
   SCORING_LOOKUP,
+  allowsAnyDate,
   calculateAnnualizedFundingSlab,
   calculateConsultancyPoints,
   calculateEntryPoints,
@@ -129,8 +130,13 @@ export default function AddEntryDrawer({
       subcategory
     );
 
+  const allowAnyDate = allowsAnyDate(application?.application_option, track);
   const minDate = ASSESSMENT_MIN_DATE;
   const maxDate = ASSESSMENT_MAX_DATE;
+  const isPermittedDate = (val) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(val || ''))) return false;
+    return allowAnyDate ? true : isValidAssessmentDate(val);
+  };
 
   const [title, setTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
@@ -520,7 +526,7 @@ export default function AddEntryDrawer({
       const normalizedScholars = nextPhdScholars.map((item, idx) => ({
         index: idx + 1,
         scholar_name: (item.scholar_name || '').trim(),
-        defence_date: isValidAssessmentDate(item.defence_date)
+        defence_date: isPermittedDate(item.defence_date)
           ? item.defence_date
           : null,
         exat_url: (item.exat_url || '').trim() || null,
@@ -607,7 +613,7 @@ export default function AddEntryDrawer({
       category,
       subcategory: effectiveSubcategory,
       title: resolvedTitle,
-      event_date: isValidAssessmentDate(eventDate) ? eventDate : null,
+      event_date: isPermittedDate(eventDate) ? eventDate : null,
       author_role:
         category === 'A'
           ? isJournalPaper
@@ -1024,9 +1030,11 @@ export default function AddEntryDrawer({
           setErrorMsg(`${label}: Enter Name of Scholar.`);
           return;
         }
-        if (!s.defence_date || !isValidAssessmentDate(s.defence_date)) {
+        if (!s.defence_date || !isPermittedDate(s.defence_date)) {
           setErrorMsg(
-            `${label}: Date of Defence must be between 01-12-2025 and 30-11-2026.`
+            allowAnyDate
+              ? `${label}: Select Date of Defence.`
+              : `${label}: Date of Defence must be between 01-12-2025 and 30-11-2026.`
           );
           return;
         }
@@ -1097,11 +1105,15 @@ export default function AddEntryDrawer({
     }
 
     if (!eventDate) {
-      setErrorMsg('Select a date between 01-12-2025 and 30-11-2026.');
+      setErrorMsg(
+        allowAnyDate
+          ? 'Select a date.'
+          : 'Select a date between 01-12-2025 and 30-11-2026.'
+      );
       return;
     }
 
-    if (!isValidAssessmentDate(eventDate)) {
+    if (!isPermittedDate(eventDate)) {
       setErrorMsg('Date must be between 01-12-2025 and 30-11-2026.');
       return;
     }
@@ -1440,13 +1452,17 @@ export default function AddEntryDrawer({
                 </label>
                 <input
                   type="date"
-                  min={minDate}
-                  max={maxDate}
+                  min={allowAnyDate ? undefined : minDate}
+                  max={allowAnyDate ? undefined : maxDate}
                   value={eventDate}
                   onChange={(e) => {
                     const val = e.target.value;
                     setEventDate(val);
-                    if (/^\d{4}-\d{2}-\d{2}$/.test(val) && Number(val.slice(0, 4)) >= 1000) {
+                    if (
+                      !allowAnyDate &&
+                      /^\d{4}-\d{2}-\d{2}$/.test(val) &&
+                      Number(val.slice(0, 4)) >= 1000
+                    ) {
                       if (!isValidAssessmentDate(val)) {
                         setErrorMsg('Date must be between 01-12-2025 and 30-11-2026.');
                       } else if (errorMsg.includes('01-12-2025 and 30-11-2026')) {
@@ -1455,7 +1471,7 @@ export default function AddEntryDrawer({
                     }
                   }}
                   onBlur={() => {
-                    if (eventDate && !isValidAssessmentDate(eventDate)) {
+                    if (!allowAnyDate && eventDate && !isValidAssessmentDate(eventDate)) {
                       setEventDate('');
                       setErrorMsg('Date must be between 01-12-2025 and 30-11-2026.');
                     }
@@ -1464,7 +1480,9 @@ export default function AddEntryDrawer({
                   required
                 />
                 <p className="mt-1 text-[11px] text-slate-400">
-                  01-12-2025 to 30-11-2026
+                  {allowAnyDate
+                    ? 'Any date permitted (Lifetime)'
+                    : '01-12-2025 to 30-11-2026'}
                 </p>
               </div>
             </div>
@@ -1878,13 +1896,17 @@ export default function AddEntryDrawer({
                           </label>
                           <input
                             type="date"
-                            min={minDate}
-                            max={maxDate}
+                            min={allowAnyDate ? undefined : minDate}
+                            max={allowAnyDate ? undefined : maxDate}
                             value={scholar.defence_date}
                             onChange={(e) => {
                               const val = e.target.value;
                               updatePhdScholarField(idx, 'defence_date', val);
-                              if (/^\d{4}-\d{2}-\d{2}$/.test(val) && Number(val.slice(0, 4)) >= 1000) {
+                              if (
+                                !allowAnyDate &&
+                                /^\d{4}-\d{2}-\d{2}$/.test(val) &&
+                                Number(val.slice(0, 4)) >= 1000
+                              ) {
                                 if (!isValidAssessmentDate(val)) {
                                   setErrorMsg(
                                     `Ph.D. #${idx + 1}: Date of Defence must be between 01-12-2025 and 30-11-2026.`
@@ -1896,6 +1918,7 @@ export default function AddEntryDrawer({
                             }}
                             onBlur={() => {
                               if (
+                                !allowAnyDate &&
                                 scholar.defence_date &&
                                 !isValidAssessmentDate(scholar.defence_date)
                               ) {
@@ -1909,7 +1932,9 @@ export default function AddEntryDrawer({
                             required
                           />
                           <p className="mt-1 text-[11px] text-slate-400">
-                            01-12-2025 to 30-11-2026
+                            {allowAnyDate
+                              ? 'Any date permitted (Lifetime)'
+                              : '01-12-2025 to 30-11-2026'}
                           </p>
                         </div>
                       </div>

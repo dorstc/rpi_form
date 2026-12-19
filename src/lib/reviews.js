@@ -165,18 +165,35 @@ export async function updateAchievementMetadata(achievementId, metadata) {
  */
 export async function markApplicationReviewComplete(
   applicationId,
-  { verifiedCategoryTotals, verifiedCategoryA, verifiedRpi, reviewedBy }
+  {
+    verifiedCategoryTotals,
+    verifiedCategoryA,
+    verifiedRpi,
+    lifetimeSummary = null,
+    reviewedBy,
+  }
 ) {
   if (!supabase || !isSupabaseConfigured) {
     throw new Error('Supabase is not configured in .env.');
   }
 
   const now = new Date().toISOString();
+  const totalsWithMeta = lifetimeSummary
+    ? {
+        ...verifiedCategoryTotals,
+        _lifetime: {
+          categoryTotals: lifetimeSummary.categoryTotals,
+          catA: lifetimeSummary.verifiedCategoryA,
+          rpi: lifetimeSummary.rpi,
+        },
+      }
+    : verifiedCategoryTotals;
+
   const payload = {
     status: 'completed',
     reviewed_by: reviewedBy,
     reviewed_at: now,
-    verified_category_totals: verifiedCategoryTotals,
+    verified_category_totals: totalsWithMeta,
     verified_cat_a: Number(verifiedCategoryA) || 0,
     verified_rpi: Number(verifiedRpi) || 0,
     updated_at: now,

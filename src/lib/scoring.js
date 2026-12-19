@@ -13,8 +13,14 @@ export const TRACKS = Object.freeze({
   SCHOLAR: 'scholar',
 });
 
+export const ANNUAL_START_DATE = '2025-12-01';
+export const ANNUAL_END_DATE = '2026-11-30';
+
 export const APPLICATION_OPTIONS = Object.freeze({
   AWARD: 'award',
+  AWARD_ANNUAL: 'award_annual',
+  AWARD_LIFETIME: 'award_lifetime',
+  AWARD_ANNUAL_LIFETIME: 'award_annual_lifetime',
   INCENTIVE_ONLY: 'incentive_only',
 });
 
@@ -416,6 +422,119 @@ export function normalizeTrack(track) {
     : TRACKS.FACULTY;
 }
 
+export function isDateInAnnualWindow(
+  dateStr,
+  start = ANNUAL_START_DATE,
+  end = ANNUAL_END_DATE
+) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return false;
+  return dateStr >= start && dateStr <= end;
+}
+
+export function parseApplicationPurpose(
+  applicationOption = APPLICATION_OPTIONS.AWARD,
+  track = TRACKS.FACULTY
+) {
+  const opt = String(applicationOption || APPLICATION_OPTIONS.AWARD)
+    .trim()
+    .toLowerCase();
+  const isScholar = normalizeTrack(track) === TRACKS.SCHOLAR;
+
+  if (opt === APPLICATION_OPTIONS.INCENTIVE_ONLY) {
+    return { incentiveOnly: true, annual: false, lifetime: false };
+  }
+  if (!isScholar && opt === APPLICATION_OPTIONS.AWARD_LIFETIME) {
+    return { incentiveOnly: false, annual: false, lifetime: true };
+  }
+  if (!isScholar && opt === APPLICATION_OPTIONS.AWARD_ANNUAL_LIFETIME) {
+    return { incentiveOnly: false, annual: true, lifetime: true };
+  }
+  return { incentiveOnly: false, annual: true, lifetime: false };
+}
+
+export function encodeFacultyPurpose({ incentiveOnly, annual, lifetime }) {
+  if (incentiveOnly) return APPLICATION_OPTIONS.INCENTIVE_ONLY;
+  if (annual && lifetime) return APPLICATION_OPTIONS.AWARD_ANNUAL_LIFETIME;
+  if (lifetime) return APPLICATION_OPTIONS.AWARD_LIFETIME;
+  return APPLICATION_OPTIONS.AWARD;
+}
+
+export function allowsAnyDate(
+  applicationOption = APPLICATION_OPTIONS.AWARD,
+  track = TRACKS.FACULTY
+) {
+  return parseApplicationPurpose(applicationOption, track).lifetime;
+}
+
+export function formatApplicationOptionLabel(
+  applicationOption = APPLICATION_OPTIONS.AWARD,
+  track = TRACKS.FACULTY
+) {
+  const purpose = parseApplicationPurpose(applicationOption, track);
+  if (purpose.incentiveOnly) return 'Paper Publications Incentive Only';
+  if (normalizeTrack(track) === TRACKS.SCHOLAR) {
+    return 'Best Research Scholar Award';
+  }
+  if (purpose.annual && purpose.lifetime) {
+    return 'Best Researcher Award (Annual & Lifetime)';
+  }
+  if (purpose.lifetime) {
+    return 'Best Researcher Award (Lifetime)';
+  }
+  return 'Best Researcher Award (Annual)';
+}
+
+/**
+ * Filter achievement entries to those eligible for the Annual assessment period
+ * (2025-12-01 to 2026-11-30). For multi-PhD entries (metadata.phd_scholars),
+ * proportionally scales points by the count of defences inside the period.
+ */
+export function filterEntriesForAnnualPeriod(
+  entries = [],
+  start = ANNUAL_START_DATE,
+  end = ANNUAL_END_DATE
+) {
+  const result = [];
+  for (const entry of entries) {
+    if (!entry) continue;
+    if (
+      String(entry.subcategory || '').toUpperCase() === 'PHD_AWARDED' &&
+      Array.isArray(entry.metadata?.phd_scholars) &&
+      entry.metadata.phd_scholars.length > 0
+    ) {
+      const total = entry.metadata.phd_scholars.length;
+      const inWindow = entry.metadata.phd_scholars.filter((s) =>
+        isDateInAnnualWindow(s?.defence_date, start, end)
+      );
+      if (inWindow.length === 0) continue;
+      if (inWindow.length === total) {
+        result.push(entry);
+      } else {
+        const ratio = inWindow.length / total;
+        const scaledClaimed =
+          entry.claimed_points !== undefined && entry.claimed_points !== null
+            ? roundToTwo(Number(entry.claimed_points) * ratio)
+            : roundToTwo(inWindow.length * 150);
+        const scaledVerified =
+          entry.verified_points !== undefined && entry.verified_points !== null
+            ? roundToTwo(Number(entry.verified_points) * ratio)
+            : entry.verified_points;
+        result.push({
+          ...entry,
+          claimed_points: scaledClaimed,
+          verified_points: scaledVerified,
+        });
+      }
+      continue;
+    }
+
+    if (isDateInAnnualWindow(entry.event_date, start, end)) {
+      result.push(entry);
+    }
+  }
+  return result;
+}
+
 /**
  * Return ordered category codes valid for the given track (and optional applicationOption).
  * - If applicationOption === 'incentive_only': ['A']
@@ -672,7 +791,10 @@ export function getEntryAssessment(entry) {
   };
 }
 
-export function calculateApplicationIncentives(entries = []) {
+export function calculateApplicationIncentives(
+  entries = [],
+  { annualOnly = false, start = ANNUAL_START_DATE, end = ANNUAL_END_DATE } = {}
+) {
   const items = [];
   let claimedTotal = 0;
   let verifiedTotal = 0;
@@ -682,6 +804,9 @@ export function calculateApplicationIncentives(entries = []) {
       String(entry?.category || '').toUpperCase() !== 'A' ||
       !isJournalSubcategory(entry?.subcategory)
     ) {
+      continue;
+    }
+    if (annualOnly && !isDateInAnnualWindow(entry.event_date, start, end)) {
       continue;
     }
 

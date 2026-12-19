@@ -1,5 +1,9 @@
 import { DEFAULT_AWARD_SETTINGS } from './applications';
-import { calculateApplicationIncentives } from './scoring';
+import {
+  calculateApplicationIncentives,
+  formatApplicationOptionLabel,
+  parseApplicationPurpose,
+} from './scoring';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 /**
@@ -430,6 +434,7 @@ export function exportMasterCsv(applications = []) {
     'Verified Cat F',
     'Verified Cat G',
     'Verified RPI',
+    'Lifetime Verified RPI',
     'Claimed Incentive (INR)',
     'Verified Incentive (INR)',
     'Reviewed By',
@@ -441,7 +446,14 @@ export function exportMasterCsv(applications = []) {
     const c = app.claimed_category_totals || {};
     const v = app.verified_category_totals || {};
     const verifiedCatA = getVerifiedCatA(app);
-    const incentives = calculateApplicationIncentives(app.achievements || []);
+    const incentives = calculateApplicationIncentives(app.achievements || [], {
+      annualOnly: true,
+    });
+    const purpose = parseApplicationPurpose(app.application_option, app.track);
+    const lifetimeRpi =
+      app.status === 'completed' && purpose.lifetime
+        ? v._lifetime?.rpi ?? app.verified_rpi ?? 0
+        : '';
 
     return [
       app.id || '',
@@ -449,9 +461,7 @@ export function exportMasterCsv(applications = []) {
       app.applicant_email || '',
       app.department || '',
       app.track || '',
-      app.application_option === 'incentive_only'
-        ? 'Incentive Only'
-        : 'Research Award',
+      formatApplicationOptionLabel(app.application_option, app.track),
       app.status || '',
       app.track === 'faculty' ? app.designation || '' : app.scholar_type || '',
       app.track === 'faculty'
@@ -474,6 +484,7 @@ export function exportMasterCsv(applications = []) {
       app.status === 'completed' ? v.F ?? 0 : '',
       app.status === 'completed' ? v.G ?? 0 : '',
       app.status === 'completed' ? app.verified_rpi ?? 0 : '',
+      lifetimeRpi,
       incentives.claimedTotal,
       app.status === 'completed' ? incentives.verifiedTotal : '',
       app.reviewed_by || '',

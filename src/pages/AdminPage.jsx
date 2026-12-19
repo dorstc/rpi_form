@@ -35,7 +35,11 @@ import {
   renameDepartment,
   toggleDepartmentActive,
 } from '../lib/departments';
-import { APPLICATION_OPTIONS, TRACKS } from '../lib/scoring';
+import {
+  TRACKS,
+  formatApplicationOptionLabel,
+  parseApplicationPurpose,
+} from '../lib/scoring';
 
 const ADMIN_TABS = [
   { id: 'settings', label: 'Award Settings' },
@@ -134,10 +138,18 @@ export default function AdminPage() {
 
     const completedApps = applications.filter((a) => a.status === 'completed');
     const topFaculty = sortApplicationsByRpiAndCatA(
-      completedApps.filter((a) => a.track === TRACKS.FACULTY)
+      completedApps.filter(
+        (a) =>
+          a.track === TRACKS.FACULTY &&
+          parseApplicationPurpose(a.application_option, a.track).annual
+      )
     )[0];
     const topScholar = sortApplicationsByRpiAndCatA(
-      completedApps.filter((a) => a.track === TRACKS.SCHOLAR)
+      completedApps.filter(
+        (a) =>
+          a.track === TRACKS.SCHOLAR &&
+          parseApplicationPurpose(a.application_option, a.track).annual
+      )
     )[0];
 
     return {
@@ -1205,9 +1217,6 @@ export default function AdminPage() {
                         app.status === 'submitted' ||
                         app.status === 'completed' ||
                         app.status === 'reviewed';
-                      const isIncentiveOnly =
-                        app.application_option ===
-                        APPLICATION_OPTIONS.INCENTIVE_ONLY;
                       const statusLabel =
                         app.status === 'completed'
                           ? 'Completed'
@@ -1255,7 +1264,10 @@ export default function AdminPage() {
                               {app.track || 'faculty'}
                             </p>
                             <p className="text-[11px] text-slate-500">
-                              {isIncentiveOnly ? 'Incentive Only' : 'Award'}
+                              {formatApplicationOptionLabel(
+                                app.application_option,
+                                app.track
+                              )}
                             </p>
                           </td>
 
@@ -1418,8 +1430,14 @@ export default function AdminPage() {
                       <td className="px-4 py-3.5 text-slate-700">
                         {app.department || '—'}
                       </td>
-                      <td className="px-4 py-3.5 capitalize text-slate-700">
-                        {app.track}
+                      <td className="px-4 py-3.5 text-slate-700">
+                        <span className="capitalize">{app.track}</span>
+                        <span className="block text-[11px] text-slate-500">
+                          {formatApplicationOptionLabel(
+                            app.application_option,
+                            app.track
+                          )}
+                        </span>
                       </td>
                       <td className="px-4 py-3.5 text-right tabular-nums text-slate-600">
                         {Number(app.claimed_rpi || 0).toFixed(2)}
@@ -1429,6 +1447,14 @@ export default function AdminPage() {
                       </td>
                       <td className="px-4 py-3.5 text-right tabular-nums font-semibold text-navy-800">
                         {Number(app.verified_rpi || 0).toFixed(2)}
+                        {app.verified_category_totals?._lifetime?.rpi !== undefined && (
+                          <span className="block text-[10px] font-normal text-slate-500">
+                            Lifetime:{' '}
+                            {Number(
+                              app.verified_category_totals._lifetime.rpi || 0
+                            ).toFixed(2)}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 text-slate-600">
                         {app.reviewed_by || '—'}

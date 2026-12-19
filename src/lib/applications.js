@@ -1,4 +1,10 @@
-import { APPLICATION_OPTIONS, calculateRPIGrantBreakdown, TRACKS } from './scoring';
+import {
+  APPLICATION_OPTIONS,
+  TRACKS,
+  calculateRPIGrantBreakdown,
+  filterEntriesForAnnualPeriod,
+  parseApplicationPurpose,
+} from './scoring';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export const DEFAULT_AWARD_SETTINGS = Object.freeze({
@@ -158,7 +164,30 @@ export async function loadMyApplication(user) {
  */
 export async function saveApplicationDraft(user, application, entries, status = 'draft') {
   const email = (user?.email || application?.applicant_email || '').trim().toLowerCase();
-  const breakdown = calculateRPIGrantBreakdown(entries, application.track);
+  const purpose = parseApplicationPurpose(
+    application.application_option,
+    application.track
+  );
+  const annualEligibleEntries = purpose.incentiveOnly
+    ? filterEntriesForAnnualPeriod(entries).filter(
+        (e) => String(e.category || '').toUpperCase() === 'A'
+      )
+    : filterEntriesForAnnualPeriod(entries);
+  const primaryEntries =
+    purpose.annual || purpose.incentiveOnly ? annualEligibleEntries : entries;
+  const breakdown = calculateRPIGrantBreakdown(primaryEntries, application.track);
+  const lifetimeBreakdown = purpose.lifetime
+    ? calculateRPIGrantBreakdown(entries, application.track)
+    : null;
+  const claimedTotalsToSave = lifetimeBreakdown
+    ? {
+        ...breakdown.categoryTotals,
+        _lifetime: {
+          categoryTotals: lifetimeBreakdown.categoryTotals,
+          rpi: lifetimeBreakdown.rpi,
+        },
+      }
+    : breakdown.categoryTotals;
   const now = new Date().toISOString();
 
   const applicationPayload = {
@@ -179,7 +208,7 @@ export async function saveApplicationDraft(user, application, entries, status = 
     university_reg_no: application.university_reg_no?.trim() || '',
     guide_name: application.guide_name?.trim() || '',
     admission_year: application.admission_year?.trim() || '',
-    claimed_category_totals: breakdown.categoryTotals,
+    claimed_category_totals: claimedTotalsToSave,
     claimed_rpi: breakdown.rpi,
     declaration_accepted: Boolean(application.declaration_accepted),
     submitted_at: status === 'submitted' ? application.submitted_at || now : null,

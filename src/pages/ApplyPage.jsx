@@ -22,12 +22,18 @@ import {
 } from '../lib/applications';
 import { fetchDepartments } from '../lib/departments';
 import {
+  ANNUAL_END_DATE,
+  ANNUAL_START_DATE,
   APPLICATION_OPTIONS,
   CATEGORIES,
   SCORING_LOOKUP,
   TRACKS,
+  allowsAnyDate,
+  encodeFacultyPurpose,
+  formatApplicationOptionLabel,
   getActiveCategoriesForTrack,
   getSubcategoriesForTrack,
+  parseApplicationPurpose,
 } from '../lib/scoring';
 
 export default function ApplyPage() {
@@ -411,21 +417,29 @@ export default function ApplyPage() {
         return 'Profile: Research Guide Name is required.';
       }
     }
-    for (const entry of entries) {
-      if (!activeCategories.includes(entry.category)) continue;
-      if (
-        entry.event_date &&
-        (entry.event_date < '2025-12-01' || entry.event_date > '2026-11-30')
-      ) {
-        return `Category ${entry.category} entry "${entry.title}" has a date (${entry.event_date}) outside 01-12-2025 to 30-11-2026. Update it before submitting.`;
-      }
-      if (Array.isArray(entry.metadata?.phd_scholars)) {
-        for (const s of entry.metadata.phd_scholars) {
-          if (
-            s?.defence_date &&
-            (s.defence_date < '2025-12-01' || s.defence_date > '2026-11-30')
-          ) {
-            return `Category D entry "${entry.title}" has a Date of Defence (${s.defence_date}) outside 01-12-2025 to 30-11-2026. Update it before submitting.`;
+    const allowAnyEntryDate = allowsAnyDate(
+      application.application_option,
+      application.track
+    );
+    if (!allowAnyEntryDate) {
+      for (const entry of entries) {
+        if (!activeCategories.includes(entry.category)) continue;
+        if (
+          entry.event_date &&
+          (entry.event_date < ANNUAL_START_DATE ||
+            entry.event_date > ANNUAL_END_DATE)
+        ) {
+          return `Category ${entry.category} entry "${entry.title}" has a date (${entry.event_date}) outside 01-12-2025 to 30-11-2026. Update it or select Best Researcher Award (Lifetime) before submitting.`;
+        }
+        if (Array.isArray(entry.metadata?.phd_scholars)) {
+          for (const s of entry.metadata.phd_scholars) {
+            if (
+              s?.defence_date &&
+              (s.defence_date < ANNUAL_START_DATE ||
+                s.defence_date > ANNUAL_END_DATE)
+            ) {
+              return `Category D entry "${entry.title}" has a Date of Defence (${s.defence_date}) outside 01-12-2025 to 30-11-2026. Update it or select Best Researcher Award (Lifetime) before submitting.`;
+            }
           }
         }
       }
@@ -545,6 +559,47 @@ export default function ApplyPage() {
       ? sectionOrder[currentIdx + 1]
       : null;
 
+  const facultyPurpose = useMemo(
+    () =>
+      parseApplicationPurpose(application.application_option, application.track),
+    [application.application_option, application.track]
+  );
+
+  function handleFacultyPurposeCheckbox(key) {
+    if (isReadOnly) return;
+    if (key === 'incentiveOnly') {
+      updateField('application_option', APPLICATION_OPTIONS.INCENTIVE_ONLY);
+      return;
+    }
+
+    const curr = parseApplicationPurpose(
+      application.application_option,
+      TRACKS.FACULTY
+    );
+    let nextAnnual = curr.incentiveOnly ? false : curr.annual;
+    let nextLifetime = curr.incentiveOnly ? false : curr.lifetime;
+
+    if (key === 'annual') {
+      nextAnnual = !nextAnnual;
+    } else if (key === 'lifetime') {
+      nextLifetime = !nextLifetime;
+    }
+
+    // Ensure at least one option remains selected
+    if (!nextAnnual && !nextLifetime) {
+      return;
+    }
+
+    updateField(
+      'application_option',
+      encodeFacultyPurpose({
+        incentiveOnly: false,
+        annual: nextAnnual,
+        lifetime: nextLifetime,
+      })
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#FAFAFA] pb-20">
       <Navbar />
@@ -557,8 +612,11 @@ export default function ApplyPage() {
               Santhome Research Awards Application
             </h1>
             <p className="mt-1 text-xs text-slate-500">
-              Assessment window: {settings.assessment_start} to {settings.assessment_end} ·
-              All achievement sections (A–G) are optional.
+              {facultyPurpose.lifetime && facultyPurpose.annual
+                ? 'Annual: 01-12-2025 to 30-11-2026 · Lifetime: Any date · All achievement sections are optional.'
+                : facultyPurpose.lifetime
+                ? 'Lifetime assessment (any date permitted) · All achievement sections are optional.'
+                : 'Assessment window: 01-12-2025 to 30-11-2026 · All achievement sections (A–G) are optional.'}
             </p>
           </div>
 
@@ -862,53 +920,100 @@ export default function ApplyPage() {
                 {hasConfirmedTrack && (
                   <>
 
-                {/* Application Option Toggle */}
+                {/* Application Purpose Selection */}
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-700">
                     Application Purpose <span className="text-rose-600">*</span>
                   </label>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {[
-                      {
-                        id: APPLICATION_OPTIONS.INCENTIVE_ONLY,
-                        title: 'I opt for Paper publications incentive only',
-                        note: 'Fill only Category A (Publications) and submit.',
-                      },
-                      {
-                        id: APPLICATION_OPTIONS.AWARD,
-                        title:
-                          application.track === TRACKS.SCHOLAR
-                            ? 'I opt for Best Research Scholar Award'
-                            : 'I opt for Best Researcher Award',
-                        note:
-                          application.track === TRACKS.SCHOLAR
-                            ? 'Submit across eligible Categories A–C, E–G.'
-                            : 'Submit across eligible Categories A–F.',
-                      },
-                    ].map((opt) => {
-                      const currentOpt =
-                        application.application_option || APPLICATION_OPTIONS.AWARD;
-                      const selected = currentOpt === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          disabled={isReadOnly}
-                          onClick={() => updateField('application_option', opt.id)}
-                          className={`rounded-md border px-4 py-3 text-left transition cursor-pointer disabled:cursor-not-allowed ${
-                            selected
+
+                  {application.track === TRACKS.FACULTY ? (
+                    <div className="space-y-2.5">
+                      {[
+                        {
+                          key: 'incentiveOnly',
+                          checked: facultyPurpose.incentiveOnly,
+                          title: 'I opt for Paper publications incentive only',
+                          note: 'Fill only Category A (Publications) and submit · Period: 1 Dec 2025 to 30 Nov 2026.',
+                        },
+                        {
+                          key: 'annual',
+                          checked: !facultyPurpose.incentiveOnly && facultyPurpose.annual,
+                          title: 'I opt for Best Researcher Award (Annual)',
+                          note: 'Submit across eligible Categories A–F · Period: 1 Dec 2025 to 30 Nov 2026.',
+                        },
+                        {
+                          key: 'lifetime',
+                          checked: !facultyPurpose.incentiveOnly && facultyPurpose.lifetime,
+                          title: 'I opt for Best Researcher Award (Lifetime)',
+                          note: 'Submit across eligible Categories A–F · Any time (all dates enabled). May also be combined with Annual.',
+                        },
+                      ].map((opt) => (
+                        <label
+                          key={opt.key}
+                          className={`flex items-start gap-3 rounded-md border px-4 py-3 text-left transition ${
+                            isReadOnly ? 'cursor-not-allowed' : 'cursor-pointer'
+                          } ${
+                            opt.checked
                               ? 'border-navy-800 bg-navy-50'
                               : 'border-slate-200 bg-white hover:border-slate-300'
                           }`}
                         >
-                          <p className="text-sm font-semibold text-slate-900">
-                            {opt.title}
-                          </p>
-                          <p className="mt-0.5 text-xs text-slate-500">{opt.note}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          <input
+                            type="checkbox"
+                            disabled={isReadOnly}
+                            checked={opt.checked}
+                            onChange={() => handleFacultyPurposeCheckbox(opt.key)}
+                            className="mt-0.5 h-4 w-4 shrink-0 rounded accent-navy-800"
+                          />
+                          <div>
+                            <p className="text-sm font-semibold text-slate-900">
+                              {opt.title}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              {opt.note}
+                            </p>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {[
+                        {
+                          id: APPLICATION_OPTIONS.INCENTIVE_ONLY,
+                          title: 'I opt for Paper publications incentive only',
+                          note: 'Fill only Category A (Publications) and submit.',
+                        },
+                        {
+                          id: APPLICATION_OPTIONS.AWARD,
+                          title: 'I opt for Best Research Scholar Award',
+                          note: 'Submit across eligible Categories A–C, E–G.',
+                        },
+                      ].map((opt) => {
+                        const currentOpt =
+                          application.application_option || APPLICATION_OPTIONS.AWARD;
+                        const selected = currentOpt === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={isReadOnly}
+                            onClick={() => updateField('application_option', opt.id)}
+                            className={`rounded-md border px-4 py-3 text-left transition cursor-pointer disabled:cursor-not-allowed ${
+                              selected
+                                ? 'border-navy-800 bg-navy-50'
+                                : 'border-slate-200 bg-white hover:border-slate-300'
+                            }`}
+                          >
+                            <p className="text-sm font-semibold text-slate-900">
+                              {opt.title}
+                            </p>
+                            <p className="mt-0.5 text-xs text-slate-500">{opt.note}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {incompatibleEntries.length > 0 && (
@@ -1456,12 +1561,10 @@ export default function ApplyPage() {
                       {application.applicant_name || 'Applicant'} ·{' '}
                       {application.department || 'No department'} ·{' '}
                       <span className="capitalize">{application.track}</span> track ·{' '}
-                      {application.application_option ===
-                      APPLICATION_OPTIONS.INCENTIVE_ONLY
-                        ? 'Paper publications incentive only'
-                        : application.track === TRACKS.SCHOLAR
-                        ? 'Best Research Scholar Award'
-                        : 'Best Researcher Award'}
+                      {formatApplicationOptionLabel(
+                        application.application_option,
+                        application.track
+                      )}
                     </p>
                   </div>
                   {!isReadOnly && (
@@ -1554,10 +1657,11 @@ export default function ApplyPage() {
                       className="mt-0.5 h-4 w-4 shrink-0 rounded accent-navy-800"
                     />
                     <span>
-                      I declare that all submitted details belong to the assessment
-                      period ({settings.assessment_start} to {settings.assessment_end}),
-                      follow non-duplication rules, and are accurate to the best of my
-                      knowledge.
+                      {facultyPurpose.lifetime
+                        ? facultyPurpose.annual
+                          ? 'I declare that all submitted details (01-12-2025 to 30-11-2026 for Annual Award and career-wide for Lifetime Award) follow non-duplication rules and are accurate to the best of my knowledge.'
+                          : 'I declare that all submitted details for the Best Researcher Award (Lifetime) follow non-duplication rules and are accurate to the best of my knowledge.'
+                        : 'I declare that all submitted details belong to the assessment period (01-12-2025 to 30-11-2026), follow non-duplication rules, and are accurate to the best of my knowledge.'}
                     </span>
                   </label>
 
