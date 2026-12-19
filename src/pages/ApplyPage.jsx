@@ -187,6 +187,12 @@ export default function ApplyPage() {
       application.track === TRACKS.SCHOLAR);
   const hasConfirmedTrack = hasSelectedTrack && trackConfirmed;
 
+  const facultyPurpose = useMemo(
+    () =>
+      parseApplicationPurpose(application.application_option, application.track),
+    [application.application_option, application.track]
+  );
+
   const activeCategories = useMemo(
     () =>
       hasConfirmedTrack
@@ -558,12 +564,6 @@ export default function ApplyPage() {
     currentIdx >= 0 && currentIdx < sectionOrder.length - 1
       ? sectionOrder[currentIdx + 1]
       : null;
-
-  const facultyPurpose = useMemo(
-    () =>
-      parseApplicationPurpose(application.application_option, application.track),
-    [application.application_option, application.track]
-  );
 
   function handleFacultyPurposeCheckbox(key) {
     if (isReadOnly) return;
