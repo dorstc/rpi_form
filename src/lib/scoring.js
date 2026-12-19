@@ -22,6 +22,9 @@ export const APPLICATION_OPTIONS = Object.freeze({
   AWARD_LIFETIME: 'award_lifetime',
   AWARD_ANNUAL_LIFETIME: 'award_annual_lifetime',
   INCENTIVE_ONLY: 'incentive_only',
+  INCENTIVE_AWARD_ANNUAL: 'incentive_award_annual',
+  INCENTIVE_AWARD_LIFETIME: 'incentive_award_lifetime',
+  INCENTIVE_AWARD_ANNUAL_LIFETIME: 'incentive_award_annual_lifetime',
 });
 
 export const CATEGORY_WEIGHTS = Object.freeze({
@@ -441,21 +444,41 @@ export function parseApplicationPurpose(
   const isScholar = normalizeTrack(track) === TRACKS.SCHOLAR;
 
   if (opt === APPLICATION_OPTIONS.INCENTIVE_ONLY) {
-    return { incentiveOnly: true, annual: false, lifetime: false };
+    return { incentive: true, incentiveOnly: true, annual: false, lifetime: false };
   }
-  if (!isScholar && opt === APPLICATION_OPTIONS.AWARD_LIFETIME) {
-    return { incentiveOnly: false, annual: false, lifetime: true };
+  if (isScholar) {
+    return { incentive: false, incentiveOnly: false, annual: true, lifetime: false };
   }
-  if (!isScholar && opt === APPLICATION_OPTIONS.AWARD_ANNUAL_LIFETIME) {
-    return { incentiveOnly: false, annual: true, lifetime: true };
+
+  if (opt === APPLICATION_OPTIONS.AWARD_LIFETIME) {
+    return { incentive: false, incentiveOnly: false, annual: false, lifetime: true };
   }
-  return { incentiveOnly: false, annual: true, lifetime: false };
+  if (opt === APPLICATION_OPTIONS.AWARD_ANNUAL_LIFETIME) {
+    return { incentive: false, incentiveOnly: false, annual: true, lifetime: true };
+  }
+  if (opt === APPLICATION_OPTIONS.INCENTIVE_AWARD_ANNUAL) {
+    return { incentive: true, incentiveOnly: false, annual: true, lifetime: false };
+  }
+  if (opt === APPLICATION_OPTIONS.INCENTIVE_AWARD_LIFETIME) {
+    return { incentive: true, incentiveOnly: false, annual: false, lifetime: true };
+  }
+  if (opt === APPLICATION_OPTIONS.INCENTIVE_AWARD_ANNUAL_LIFETIME) {
+    return { incentive: true, incentiveOnly: false, annual: true, lifetime: true };
+  }
+  return { incentive: false, incentiveOnly: false, annual: true, lifetime: false };
 }
 
-export function encodeFacultyPurpose({ incentiveOnly, annual, lifetime }) {
-  if (incentiveOnly) return APPLICATION_OPTIONS.INCENTIVE_ONLY;
-  if (annual && lifetime) return APPLICATION_OPTIONS.AWARD_ANNUAL_LIFETIME;
-  if (lifetime) return APPLICATION_OPTIONS.AWARD_LIFETIME;
+export function encodeFacultyPurpose({ incentive, incentiveOnly, annual, lifetime }) {
+  const inc = Boolean(incentive || incentiveOnly);
+  const ann = Boolean(annual);
+  const life = Boolean(lifetime);
+
+  if (inc && ann && life) return APPLICATION_OPTIONS.INCENTIVE_AWARD_ANNUAL_LIFETIME;
+  if (inc && ann) return APPLICATION_OPTIONS.INCENTIVE_AWARD_ANNUAL;
+  if (inc && life) return APPLICATION_OPTIONS.INCENTIVE_AWARD_LIFETIME;
+  if (inc) return APPLICATION_OPTIONS.INCENTIVE_ONLY;
+  if (ann && life) return APPLICATION_OPTIONS.AWARD_ANNUAL_LIFETIME;
+  if (life) return APPLICATION_OPTIONS.AWARD_LIFETIME;
   return APPLICATION_OPTIONS.AWARD;
 }
 
@@ -471,17 +494,19 @@ export function formatApplicationOptionLabel(
   track = TRACKS.FACULTY
 ) {
   const purpose = parseApplicationPurpose(applicationOption, track);
-  if (purpose.incentiveOnly) return 'Paper Publications Incentive Only';
   if (normalizeTrack(track) === TRACKS.SCHOLAR) {
-    return 'Best Research Scholar Award';
+    return purpose.incentiveOnly
+      ? 'Paper Publications Incentive Only'
+      : 'Best Research Scholar Award';
   }
-  if (purpose.annual && purpose.lifetime) {
-    return 'Best Researcher Award (Annual & Lifetime)';
+  if (purpose.incentiveOnly) {
+    return 'Paper Publications Incentive Only';
   }
-  if (purpose.lifetime) {
-    return 'Best Researcher Award (Lifetime)';
-  }
-  return 'Best Researcher Award (Annual)';
+  const parts = [];
+  if (purpose.incentive) parts.push('Paper Publications Incentive');
+  if (purpose.annual) parts.push('Best Researcher Award (Annual)');
+  if (purpose.lifetime) parts.push('Best Researcher Award (Lifetime)');
+  return parts.length > 0 ? parts.join(' + ') : 'Best Researcher Award (Annual)';
 }
 
 /**
@@ -542,7 +567,8 @@ export function filterEntriesForAnnualPeriod(
  * - Scholar: ['A', 'B', 'C', 'E', 'F', 'G']
  */
 export function getActiveCategoriesForTrack(track, applicationOption = APPLICATION_OPTIONS.AWARD) {
-  if (applicationOption === APPLICATION_OPTIONS.INCENTIVE_ONLY) {
+  const purpose = parseApplicationPurpose(applicationOption, track);
+  if (purpose.incentiveOnly) {
     return ['A'];
   }
   const normalized = normalizeTrack(track);

@@ -170,6 +170,7 @@ export async function markApplicationReviewComplete(
     verifiedCategoryA,
     verifiedRpi,
     lifetimeSummary = null,
+    incentiveSummary = null,
     reviewedBy,
   }
 ) {
@@ -178,16 +179,20 @@ export async function markApplicationReviewComplete(
   }
 
   const now = new Date().toISOString();
-  const totalsWithMeta = lifetimeSummary
-    ? {
-        ...verifiedCategoryTotals,
-        _lifetime: {
-          categoryTotals: lifetimeSummary.categoryTotals,
-          catA: lifetimeSummary.verifiedCategoryA,
-          rpi: lifetimeSummary.rpi,
-        },
-      }
-    : verifiedCategoryTotals;
+  const totalsWithMeta = { ...verifiedCategoryTotals };
+  if (lifetimeSummary) {
+    totalsWithMeta._lifetime = {
+      categoryTotals: lifetimeSummary.categoryTotals,
+      catA: lifetimeSummary.verifiedCategoryA,
+      rpi: lifetimeSummary.rpi,
+    };
+  }
+  if (incentiveSummary) {
+    totalsWithMeta._incentive = {
+      claimedTotal: incentiveSummary.claimedTotal,
+      verifiedTotal: incentiveSummary.verifiedTotal,
+    };
+  }
 
   const payload = {
     status: 'completed',

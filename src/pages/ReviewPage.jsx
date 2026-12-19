@@ -161,6 +161,115 @@ function ScoringBreakdownCard({
   );
 }
 
+function NotOptedEvaluationCard({ title, message }) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          {title}
+        </h2>
+        <p className="mt-0.5 text-xs text-slate-400">{message}</p>
+      </div>
+      <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+        Not opted
+      </span>
+    </div>
+  );
+}
+
+function FinancialIncentiveCard({
+  title,
+  incentiveSummary,
+  annualCatACount,
+  annualCatAClaimed,
+  annualCatAVerified,
+}) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+      <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
+            {title}
+          </h2>
+          {annualCatACount !== undefined && (
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Category A (2025–26): {annualCatACount} item(s) · Claimed{' '}
+              <span className="tabular-nums font-medium">{annualCatAClaimed}</span> pts ·
+              Verified{' '}
+              <span className="tabular-nums font-medium text-slate-900">
+                {annualCatAVerified}
+              </span>{' '}
+              pts
+            </p>
+          )}
+        </div>
+        <span className="tabular-nums text-[11px] text-slate-500">
+          {incentiveSummary?.items.length || 0} Q1–Q4 journal paper(s)
+        </span>
+      </div>
+
+      {!incentiveSummary || incentiveSummary.items.length === 0 ? (
+        <p className="px-4 py-5 text-xs text-slate-500">
+          No Q1–Q4 journal publications within 01-12-2025 to 30-11-2026 eligible for
+          monetary incentive.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
+                <th className="px-4 py-2.5">Journal Paper</th>
+                <th className="px-3 py-2.5">Reasoning</th>
+                <th className="px-3 py-2.5 text-right">Claimed</th>
+                <th className="px-4 py-2.5 text-right">Verified</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {incentiveSummary.items.map((item) => (
+                <tr key={item.id}>
+                  <td className="px-4 py-2.5 align-top">
+                    <p className="font-medium text-slate-900">{item.title}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {item.subcategory.replace('_JOURNAL', '')} · {item.totalAuthors}{' '}
+                      author(s)
+                    </p>
+                  </td>
+                  <td className="px-3 py-2.5 align-top text-[11px] text-slate-600">
+                    {item.review_status === 'rejected'
+                      ? item.verifiedReason
+                      : item.claimedReason}
+                  </td>
+                  <td className="px-3 py-2.5 align-top text-right tabular-nums text-slate-600">
+                    ₹{item.claimedAmount.toLocaleString('en-IN')}
+                  </td>
+                  <td className="px-4 py-2.5 align-top text-right tabular-nums font-semibold text-slate-900">
+                    {item.review_status
+                      ? `₹${item.verifiedAmount.toLocaleString('en-IN')}`
+                      : 'Pending'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t border-slate-300 bg-slate-50/80 font-semibold text-slate-900">
+                <td colSpan={2} className="px-4 py-3">
+                  Total Paper Publications Incentive Result
+                </td>
+                <td className="px-3 py-3 text-right tabular-nums text-slate-700">
+                  ₹{incentiveSummary.claimedTotal.toLocaleString('en-IN')}
+                </td>
+                <td className="px-4 py-3 text-right tabular-nums text-sm text-navy-800">
+                  ₹{incentiveSummary.verifiedTotal.toLocaleString('en-IN')}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ReviewPage() {
   const { user, role, assignedDepartment } = useAuth();
 
@@ -343,7 +452,7 @@ export default function ReviewPage() {
 
   const reviewPurpose = useMemo(() => {
     if (!selectedApp) {
-      return { incentiveOnly: false, annual: true, lifetime: false };
+      return { incentive: false, incentiveOnly: false, annual: true, lifetime: false };
     }
     return parseApplicationPurpose(
       selectedApp.application_option,
@@ -568,6 +677,10 @@ export default function ReviewPage() {
         verifiedCategoryA: liveSummary.verifiedCategoryA,
         verifiedRpi: liveSummary.rpi,
         lifetimeSummary: reviewPurpose.lifetime ? lifetimeVerifiedSummary : null,
+        incentiveSummary:
+          reviewPurpose.incentive || selectedApp.track === TRACKS.SCHOLAR
+            ? incentiveSummary
+            : null,
         reviewedBy: user?.email,
       });
 
@@ -794,29 +907,51 @@ export default function ReviewPage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-5">
-                  {reviewPurpose.annual && reviewPurpose.lifetime ? (
+                  {selectedApp.track === TRACKS.FACULTY ? (
                     <>
                       <div className="text-right text-xs">
-                        <p className="text-slate-500">Verified Annual RPI</p>
-                        <p className="tabular-nums text-base font-semibold text-navy-800">
-                          {annualVerifiedSummary.rpi.toFixed(2)}
+                        <p className="text-slate-500">1. Paper Incentive</p>
+                        <p
+                          className={`tabular-nums text-base font-semibold ${
+                            reviewPurpose.incentive ? 'text-navy-800' : 'text-slate-400'
+                          }`}
+                        >
+                          {reviewPurpose.incentive
+                            ? `₹${(incentiveSummary?.verifiedTotal || 0).toLocaleString(
+                                'en-IN'
+                              )}`
+                            : 'Not opted'}
                         </p>
                       </div>
                       <div className="text-right text-xs">
-                        <p className="text-slate-500">Verified Lifetime RPI</p>
-                        <p className="tabular-nums text-base font-semibold text-slate-900">
-                          {lifetimeVerifiedSummary.rpi.toFixed(2)}
+                        <p className="text-slate-500">2. Annual Award RPI</p>
+                        <p
+                          className={`tabular-nums text-base font-semibold ${
+                            reviewPurpose.annual ? 'text-navy-800' : 'text-slate-400'
+                          }`}
+                        >
+                          {reviewPurpose.annual
+                            ? annualVerifiedSummary.rpi.toFixed(2)
+                            : 'Not opted'}
+                        </p>
+                      </div>
+                      <div className="text-right text-xs">
+                        <p className="text-slate-500">3. Lifetime Award RPI</p>
+                        <p
+                          className={`tabular-nums text-base font-semibold ${
+                            reviewPurpose.lifetime ? 'text-navy-800' : 'text-slate-400'
+                          }`}
+                        >
+                          {reviewPurpose.lifetime
+                            ? lifetimeVerifiedSummary.rpi.toFixed(2)
+                            : 'Not opted'}
                         </p>
                       </div>
                     </>
                   ) : (
                     <>
                       <div className="text-right text-xs">
-                        <p className="text-slate-500">
-                          {reviewPurpose.lifetime
-                            ? 'Claimed Lifetime RPI'
-                            : 'Claimed RPI'}
-                        </p>
+                        <p className="text-slate-500">Claimed RPI</p>
                         <p className="tabular-nums font-semibold text-slate-700">
                           {claimedSummary.rpi.toFixed(2)}
                         </p>
@@ -828,23 +963,19 @@ export default function ReviewPage() {
                         </p>
                       </div>
                       <div className="text-right text-xs">
-                        <p className="text-slate-500">
-                          {reviewPurpose.lifetime
-                            ? 'Verified Lifetime RPI'
-                            : 'Verified RPI'}
-                        </p>
+                        <p className="text-slate-500">Verified RPI</p>
                         <p className="tabular-nums text-base font-semibold text-navy-800">
                           {liveSummary.rpi.toFixed(2)}
                         </p>
                       </div>
+                      <div className="text-right text-xs">
+                        <p className="text-slate-500">Verified Incentive</p>
+                        <p className="tabular-nums text-base font-semibold text-slate-900">
+                          ₹{(incentiveSummary?.verifiedTotal || 0).toLocaleString('en-IN')}
+                        </p>
+                      </div>
                     </>
                   )}
-                  <div className="text-right text-xs">
-                    <p className="text-slate-500">Verified Incentive</p>
-                    <p className="tabular-nums text-base font-semibold text-slate-900">
-                      ₹{(incentiveSummary?.verifiedTotal || 0).toLocaleString('en-IN')}
-                    </p>
-                  </div>
 
                   <button
                     type="button"
@@ -866,126 +997,84 @@ export default function ReviewPage() {
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
                 {/* Left Column: Breakdown Table(s) & Verification Items */}
                 <div className="space-y-6 xl:col-span-7">
-                  {reviewPurpose.incentiveOnly && (
-                    <ScoringBreakdownCard
-                      title="1. Category A Assessment (01-12-2025 to 30-11-2026)"
-                      track={selectedApp.track}
-                      applicationOption={selectedApp.application_option}
-                      entries={annualEntries}
-                      claimedSummary={annualClaimedSummary}
-                      verifiedSummary={annualVerifiedSummary}
-                      reviewedCount={lifetimeVerifiedSummary.reviewedCount}
-                      totalCount={lifetimeVerifiedSummary.totalCount}
-                    />
+                  {selectedApp.track === TRACKS.FACULTY ? (
+                    <>
+                      {reviewPurpose.incentive ? (
+                        <FinancialIncentiveCard
+                          title="1. Paper Publications Incentive (Category A · 01-12-2025 to 30-11-2026)"
+                          incentiveSummary={incentiveSummary}
+                          annualCatACount={
+                            annualEntries.filter((e) => e.category === 'A').length
+                          }
+                          annualCatAClaimed={annualClaimedSummary.categoryTotals.A || 0}
+                          annualCatAVerified={annualVerifiedSummary.verifiedCategoryA || 0}
+                        />
+                      ) : (
+                        <NotOptedEvaluationCard
+                          title="1. Paper Publications Incentive (01-12-2025 to 30-11-2026)"
+                          message="Applicant did not opt for Paper publications incentive."
+                        />
+                      )}
+
+                      {reviewPurpose.annual ? (
+                        <ScoringBreakdownCard
+                          title="2. Best Researcher Award — Annual (Categories A–F · 01-12-2025 to 30-11-2026)"
+                          track={selectedApp.track}
+                          applicationOption={selectedApp.application_option}
+                          entries={annualEntries}
+                          claimedSummary={annualClaimedSummary}
+                          verifiedSummary={annualVerifiedSummary}
+                          reviewedCount={lifetimeVerifiedSummary.reviewedCount}
+                          totalCount={lifetimeVerifiedSummary.totalCount}
+                        />
+                      ) : (
+                        <NotOptedEvaluationCard
+                          title="2. Best Researcher Award — Annual (01-12-2025 to 30-11-2026)"
+                          message="Applicant did not opt for Best Researcher Award (Annual)."
+                        />
+                      )}
+
+                      {reviewPurpose.lifetime ? (
+                        <ScoringBreakdownCard
+                          title="3. Best Researcher Award — Lifetime (Categories A–F · All Dates)"
+                          track={selectedApp.track}
+                          applicationOption={selectedApp.application_option}
+                          entries={selectedApp.achievements || []}
+                          claimedSummary={lifetimeClaimedSummary}
+                          verifiedSummary={lifetimeVerifiedSummary}
+                          reviewedCount={lifetimeVerifiedSummary.reviewedCount}
+                          totalCount={lifetimeVerifiedSummary.totalCount}
+                        />
+                      ) : (
+                        <NotOptedEvaluationCard
+                          title="3. Best Researcher Award — Lifetime (All Dates)"
+                          message="Applicant did not opt for Best Researcher Award (Lifetime)."
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <ScoringBreakdownCard
+                        title={
+                          reviewPurpose.incentiveOnly
+                            ? '1. Category A Assessment (01-12-2025 to 30-11-2026)'
+                            : '1. Best Research Scholar Award (01-12-2025 to 30-11-2026)'
+                        }
+                        track={selectedApp.track}
+                        applicationOption={selectedApp.application_option}
+                        entries={annualEntries}
+                        claimedSummary={annualClaimedSummary}
+                        verifiedSummary={annualVerifiedSummary}
+                        reviewedCount={lifetimeVerifiedSummary.reviewedCount}
+                        totalCount={lifetimeVerifiedSummary.totalCount}
+                      />
+
+                      <FinancialIncentiveCard
+                        title="2. Financial Incentive Assessment (Q1–Q4 Journals · 01-12-2025 to 30-11-2026)"
+                        incentiveSummary={incentiveSummary}
+                      />
+                    </>
                   )}
-
-                  {!reviewPurpose.incentiveOnly && reviewPurpose.annual && (
-                    <ScoringBreakdownCard
-                      title={
-                        reviewPurpose.lifetime
-                          ? '1A. Best Researcher Award — Annual (01-12-2025 to 30-11-2026)'
-                          : selectedApp.track === TRACKS.SCHOLAR
-                          ? '1. Best Research Scholar Award (01-12-2025 to 30-11-2026)'
-                          : '1. Best Researcher Award — Annual (01-12-2025 to 30-11-2026)'
-                      }
-                      track={selectedApp.track}
-                      applicationOption={selectedApp.application_option}
-                      entries={annualEntries}
-                      claimedSummary={annualClaimedSummary}
-                      verifiedSummary={annualVerifiedSummary}
-                      reviewedCount={lifetimeVerifiedSummary.reviewedCount}
-                      totalCount={lifetimeVerifiedSummary.totalCount}
-                    />
-                  )}
-
-                  {!reviewPurpose.incentiveOnly && reviewPurpose.lifetime && (
-                    <ScoringBreakdownCard
-                      title={
-                        reviewPurpose.annual
-                          ? '1B. Best Researcher Award — Lifetime (All Dates)'
-                          : '1. Best Researcher Award — Lifetime (All Dates)'
-                      }
-                      track={selectedApp.track}
-                      applicationOption={selectedApp.application_option}
-                      entries={selectedApp.achievements || []}
-                      claimedSummary={lifetimeClaimedSummary}
-                      verifiedSummary={lifetimeVerifiedSummary}
-                      reviewedCount={lifetimeVerifiedSummary.reviewedCount}
-                      totalCount={lifetimeVerifiedSummary.totalCount}
-                    />
-                  )}
-
-                  {/* 2. Financial Incentive Assessment (Q1–Q4 Journals) */}
-                  <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-                    <div className="border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                        2. Financial Incentive Assessment (Q1–Q4 Journals)
-                      </h2>
-                      <span className="tabular-nums text-[11px] text-slate-500">
-                        {incentiveSummary?.items.length || 0} journal paper(s)
-                      </span>
-                    </div>
-
-                    {!incentiveSummary || incentiveSummary.items.length === 0 ? (
-                      <p className="px-4 py-5 text-xs text-slate-500">
-                        No Q1–Q4 journal publications eligible for monetary incentive.
-                      </p>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full border-collapse text-left text-xs">
-                          <thead>
-                            <tr className="border-b border-slate-200 text-[11px] font-semibold text-slate-500">
-                              <th className="px-4 py-2.5">Journal Paper</th>
-                              <th className="px-3 py-2.5">Reasoning</th>
-                              <th className="px-3 py-2.5 text-right">Claimed</th>
-                              <th className="px-4 py-2.5 text-right">Verified</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200">
-                            {incentiveSummary.items.map((item) => (
-                              <tr key={item.id}>
-                                <td className="px-4 py-2.5 align-top">
-                                  <p className="font-medium text-slate-900">
-                                    {item.title}
-                                  </p>
-                                  <p className="text-[11px] text-slate-500">
-                                    {item.subcategory.replace('_JOURNAL', '')} ·{' '}
-                                    {item.totalAuthors} author(s)
-                                  </p>
-                                </td>
-                                <td className="px-3 py-2.5 align-top text-[11px] text-slate-600">
-                                  {item.review_status === 'rejected'
-                                    ? item.verifiedReason
-                                    : item.claimedReason}
-                                </td>
-                                <td className="px-3 py-2.5 align-top text-right tabular-nums text-slate-600">
-                                  ₹{item.claimedAmount.toLocaleString('en-IN')}
-                                </td>
-                                <td className="px-4 py-2.5 align-top text-right tabular-nums font-semibold text-slate-900">
-                                  {item.review_status
-                                    ? `₹${item.verifiedAmount.toLocaleString('en-IN')}`
-                                    : 'Pending'}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                          <tfoot>
-                            <tr className="border-t border-slate-300 bg-slate-50/80 font-semibold text-slate-900">
-                              <td colSpan={2} className="px-4 py-3">
-                                Total Financial Incentive
-                              </td>
-                              <td className="px-3 py-3 text-right tabular-nums text-slate-700">
-                                ₹{incentiveSummary.claimedTotal.toLocaleString('en-IN')}
-                              </td>
-                              <td className="px-4 py-3 text-right tabular-nums text-sm text-navy-800">
-                                ₹{incentiveSummary.verifiedTotal.toLocaleString('en-IN')}
-                              </td>
-                            </tr>
-                          </tfoot>
-                        </table>
-                      </div>
-                    )}
-                  </div>
 
                   {/* Grouped Achievements */}
                   {groupedAchievements.length === 0 ? (
@@ -1065,7 +1154,22 @@ export default function ReviewPage() {
                                                   isDateInAnnualWindow(s?.defence_date)
                                                 )
                                               : isDateInAnnualWindow(entry.event_date);
-                                          if (reviewPurpose.annual && reviewPurpose.lifetime) {
+                                          if (
+                                            reviewPurpose.lifetime &&
+                                            (reviewPurpose.annual || reviewPurpose.incentive)
+                                          ) {
+                                            const scopes = [];
+                                            if (
+                                              inAnnual &&
+                                              reviewPurpose.incentive &&
+                                              entry.category === 'A'
+                                            ) {
+                                              scopes.push('Incentive');
+                                            }
+                                            if (inAnnual && reviewPurpose.annual) {
+                                              scopes.push('Annual');
+                                            }
+                                            scopes.push('Lifetime');
                                             return (
                                               <span
                                                 className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
@@ -1074,15 +1178,13 @@ export default function ReviewPage() {
                                                     : 'bg-slate-100 text-slate-600'
                                                 }`}
                                               >
-                                                {inAnnual
-                                                  ? 'Annual + Lifetime'
-                                                  : 'Lifetime Only'}
+                                                {scopes.length === 1
+                                                  ? 'Lifetime Only'
+                                                  : scopes.join(' + ')}
                                               </span>
                                             );
                                           }
                                           if (
-                                            (reviewPurpose.annual ||
-                                              reviewPurpose.incentiveOnly) &&
                                             !reviewPurpose.lifetime &&
                                             !inAnnual
                                           ) {

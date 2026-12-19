@@ -450,6 +450,7 @@ export function exportMasterCsv(applications = []) {
       annualOnly: true,
     });
     const purpose = parseApplicationPurpose(app.application_option, app.track);
+    const includeIncentive = purpose.incentive || app.track === 'scholar';
     const lifetimeRpi =
       app.status === 'completed' && purpose.lifetime
         ? v._lifetime?.rpi ?? app.verified_rpi ?? 0
@@ -485,8 +486,10 @@ export function exportMasterCsv(applications = []) {
       app.status === 'completed' ? v.G ?? 0 : '',
       app.status === 'completed' ? app.verified_rpi ?? 0 : '',
       lifetimeRpi,
-      incentives.claimedTotal,
-      app.status === 'completed' ? incentives.verifiedTotal : '',
+      includeIncentive ? incentives.claimedTotal : '',
+      app.status === 'completed' && includeIncentive
+        ? incentives.verifiedTotal
+        : '',
       app.reviewed_by || '',
       app.submitted_at || '',
       app.reviewed_at || '',

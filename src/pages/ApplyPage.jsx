@@ -567,37 +567,23 @@ export default function ApplyPage() {
 
   function handleFacultyPurposeCheckbox(key) {
     if (isReadOnly) return;
-    if (key === 'incentiveOnly') {
-      updateField('application_option', APPLICATION_OPTIONS.INCENTIVE_ONLY);
-      return;
-    }
 
     const curr = parseApplicationPurpose(
       application.application_option,
       TRACKS.FACULTY
     );
-    let nextAnnual = curr.incentiveOnly ? false : curr.annual;
-    let nextLifetime = curr.incentiveOnly ? false : curr.lifetime;
-
-    if (key === 'annual') {
-      nextAnnual = !nextAnnual;
-    } else if (key === 'lifetime') {
-      nextLifetime = !nextLifetime;
-    }
+    const next = {
+      incentive: key === 'incentive' ? !curr.incentive : curr.incentive,
+      annual: key === 'annual' ? !curr.annual : curr.annual,
+      lifetime: key === 'lifetime' ? !curr.lifetime : curr.lifetime,
+    };
 
     // Ensure at least one option remains selected
-    if (!nextAnnual && !nextLifetime) {
+    if (!next.incentive && !next.annual && !next.lifetime) {
       return;
     }
 
-    updateField(
-      'application_option',
-      encodeFacultyPurpose({
-        incentiveOnly: false,
-        annual: nextAnnual,
-        lifetime: nextLifetime,
-      })
-    );
+    updateField('application_option', encodeFacultyPurpose(next));
   }
 
   return (
@@ -612,8 +598,9 @@ export default function ApplyPage() {
               Santhome Research Awards Application
             </h1>
             <p className="mt-1 text-xs text-slate-500">
-              {facultyPurpose.lifetime && facultyPurpose.annual
-                ? 'Annual: 01-12-2025 to 30-11-2026 · Lifetime: Any date · All achievement sections are optional.'
+              {facultyPurpose.lifetime &&
+              (facultyPurpose.annual || facultyPurpose.incentive)
+                ? 'Incentive / Annual: 01-12-2025 to 30-11-2026 · Lifetime: Any date · All achievement sections are optional.'
                 : facultyPurpose.lifetime
                 ? 'Lifetime assessment (any date permitted) · All achievement sections are optional.'
                 : 'Assessment window: 01-12-2025 to 30-11-2026 · All achievement sections (A–G) are optional.'}
@@ -922,30 +909,37 @@ export default function ApplyPage() {
 
                 {/* Application Purpose Selection */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                    Application Purpose <span className="text-rose-600">*</span>
-                  </label>
+                  <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Application Purpose <span className="text-rose-600">*</span>
+                    </label>
+                    {application.track === TRACKS.FACULTY && (
+                      <span className="text-[11px] text-slate-500">
+                        Choose any one option, any two options, or all three together.
+                      </span>
+                    )}
+                  </div>
 
                   {application.track === TRACKS.FACULTY ? (
                     <div className="space-y-2.5">
                       {[
                         {
-                          key: 'incentiveOnly',
-                          checked: facultyPurpose.incentiveOnly,
+                          key: 'incentive',
+                          checked: facultyPurpose.incentive,
                           title: 'I opt for Paper publications incentive only',
-                          note: 'Fill only Category A (Publications) and submit · Period: 1 Dec 2025 to 30 Nov 2026.',
+                          note: 'Evaluates Q1–Q4 journal papers in Category A (1 Dec 2025 to 30 Nov 2026). Only Category A is shown when selected alone; may be combined with Annual and/or Lifetime awards.',
                         },
                         {
                           key: 'annual',
-                          checked: !facultyPurpose.incentiveOnly && facultyPurpose.annual,
+                          checked: facultyPurpose.annual,
                           title: 'I opt for Best Researcher Award (Annual)',
-                          note: 'Submit across eligible Categories A–F · Period: 1 Dec 2025 to 30 Nov 2026.',
+                          note: 'Evaluates eligible Categories A–F · Period: 1 Dec 2025 to 30 Nov 2026.',
                         },
                         {
                           key: 'lifetime',
-                          checked: !facultyPurpose.incentiveOnly && facultyPurpose.lifetime,
+                          checked: facultyPurpose.lifetime,
                           title: 'I opt for Best Researcher Award (Lifetime)',
-                          note: 'Submit across eligible Categories A–F · Any time (all dates enabled). May also be combined with Annual.',
+                          note: 'Evaluates eligible Categories A–F · Any time (all dates enabled). May be combined with Incentive and/or Annual.',
                         },
                       ].map((opt) => (
                         <label
