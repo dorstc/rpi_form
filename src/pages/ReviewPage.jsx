@@ -1168,6 +1168,12 @@ export default function ReviewPage() {
                                           entry.metadata?.submitted_agency
                                             ? `Agency: ${entry.metadata.submitted_agency}`
                                             : null,
+                                          entry.metadata?.q1_q2_count !== undefined
+                                            ? `Q1/Q2 Publications: ${entry.metadata.q1_q2_count}`
+                                            : null,
+                                          entry.metadata?.presentations_count !== undefined
+                                            ? `Presentations: ${entry.metadata.presentations_count}`
+                                            : null,
                                           !entry.metadata?.phd_scholars?.length &&
                                           entry.metadata?.quantity > 1
                                             ? `n = ${entry.metadata.quantity}`

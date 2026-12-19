@@ -129,6 +129,12 @@ export default function AddEntryDrawer({
     ['NATL_PAPER_PRESENTATION', 'INTL_PAPER_PRESENTATION'].includes(
       subcategory
     );
+  const isActiveParticipation =
+    category === 'G' && subcategory === 'ACTIVE_PARTICIPATION';
+  const isBestPaperAward =
+    category === 'G' && subcategory === 'BEST_PAPER_AWARD';
+  const isHighImpactPreSub =
+    category === 'G' && subcategory === 'HIGH_IMPACT_PRESUBMISSION';
 
   const allowAnyDate = allowsAnyDate(application?.application_option, track);
   const minDate = ASSESSMENT_MIN_DATE;
@@ -175,6 +181,8 @@ export default function AddEntryDrawer({
   const [grantPurpose, setGrantPurpose] = useState('');
   const [organizedBy, setOrganizedBy] = useState('');
   const [submittedAgency, setSubmittedAgency] = useState('');
+  const [q1Q2Count, setQ1Q2Count] = useState('2');
+  const [presentationsCount, setPresentationsCount] = useState('2');
   const [exatUrl, setExatUrl] = useState('');
   const [files, setFiles] = useState([]);
   const [links, setLinks] = useState([]);
@@ -309,6 +317,14 @@ export default function AddEntryDrawer({
       setGrantPurpose(meta.grant_purpose || '');
       setOrganizedBy(meta.organized_by || '');
       setSubmittedAgency(meta.submitted_agency || '');
+      setQ1Q2Count(
+        meta.q1_q2_count !== undefined ? String(meta.q1_q2_count) : '2'
+      );
+      setPresentationsCount(
+        meta.presentations_count !== undefined
+          ? String(meta.presentations_count)
+          : '2'
+      );
       setExatUrl(initialEntry.exat_url || '');
       setFiles(Array.isArray(initialEntry.files) ? initialEntry.files : []);
       setLinks(Array.isArray(initialEntry.links) ? initialEntry.links : []);
@@ -347,6 +363,8 @@ export default function AddEntryDrawer({
       setGrantPurpose('');
       setOrganizedBy('');
       setSubmittedAgency('');
+      setQ1Q2Count('2');
+      setPresentationsCount('2');
       setExatUrl('');
       setFiles([]);
       setLinks([]);
@@ -645,7 +663,9 @@ export default function AddEntryDrawer({
             }
           : {}),
         ...(isConsultancy ? { client_name: clientName.trim() } : {}),
-        ...(isCategoryEAward ? { awarded_by: awardedBy.trim() } : {}),
+        ...(isCategoryEAward || isBestPaperAward
+          ? { awarded_by: awardedBy.trim() }
+          : {}),
         ...(isEditorialReviewer ? { editorial_role: editorialRole.trim() } : {}),
         ...(isIntlCollaboration
           ? { collaboration_type: collaborationType }
@@ -661,6 +681,20 @@ export default function AddEntryDrawer({
           ? {
               event_type: eventType.trim(),
               event_role: eventRole.trim(),
+            }
+          : {}),
+        ...(isActiveParticipation
+          ? {
+              event_role: eventRole.trim(),
+            }
+          : {}),
+        ...(isHighImpactPreSub
+          ? {
+              q1_q2_count: Math.max(2, Math.floor(Number(q1Q2Count) || 0)),
+              presentations_count: Math.max(
+                2,
+                Math.floor(Number(presentationsCount) || 0)
+              ),
             }
           : {}),
         ...(isScholarTravelGrant
@@ -1091,8 +1125,12 @@ export default function AddEntryDrawer({
           ? 'Enter the Name of the Event organized.'
           : isScholarTravelGrant
           ? 'Enter the Name of Grant/Fund Received.'
-          : isPaperPresentation
+          : isPaperPresentation || isActiveParticipation
           ? 'Enter the Name of Event.'
+          : isBestPaperAward
+          ? 'Enter the Name of Best Paper Award.'
+          : isHighImpactPreSub
+          ? 'Specify the Claim.'
           : isProjectSubmission
           ? 'Enter the Title of Project.'
           : isProjectSlab
@@ -1192,9 +1230,29 @@ export default function AddEntryDrawer({
       }
     }
 
-    if (isCategoryEAward && !awardedBy.trim()) {
+    if ((isCategoryEAward || isBestPaperAward) && !awardedBy.trim()) {
       setErrorMsg('Enter who awarded the recognition (Awarded by).');
       return;
+    }
+    if (isActiveParticipation && !eventRole.trim()) {
+      setErrorMsg('Enter the Role Played in the event.');
+      return;
+    }
+    if (isHighImpactPreSub) {
+      const qCount = Math.floor(Number(q1Q2Count));
+      const pCount = Math.floor(Number(presentationsCount));
+      if (!Number.isFinite(qCount) || qCount < 2) {
+        setErrorMsg(
+          'Number of Q1/Q2 Publications must be at least 2 for High-Impact PhD Pre-Submission.'
+        );
+        return;
+      }
+      if (!Number.isFinite(pCount) || pCount < 2) {
+        setErrorMsg(
+          'Number of Presentations must be at least 2 for High-Impact PhD Pre-Submission.'
+        );
+        return;
+      }
     }
 
     if (isEditorialReviewer && !editorialRole.trim()) {
@@ -1363,8 +1421,12 @@ export default function AddEntryDrawer({
                     ? 'Name of the Event organized'
                     : isScholarTravelGrant
                     ? 'Name of Grant/Fund Received'
-                    : isPaperPresentation
+                    : isPaperPresentation || isActiveParticipation
                     ? 'Name of Event'
+                    : isBestPaperAward
+                    ? 'Name of Best Paper Award'
+                    : isHighImpactPreSub
+                    ? 'Specify the Claim'
                     : isProjectSubmission
                     ? 'Title of Project'
                     : isProjectSlab
@@ -1405,8 +1467,12 @@ export default function AddEntryDrawer({
                       ? 'Enter name of the event organized'
                       : isScholarTravelGrant
                       ? 'Enter name of grant / fund received'
-                      : isPaperPresentation
+                      : isPaperPresentation || isActiveParticipation
                       ? 'Enter name of conference / event'
+                      : isBestPaperAward
+                      ? 'Enter name of Best Paper Award'
+                      : isHighImpactPreSub
+                      ? 'Specify details of the PhD pre-submission claim'
                       : isProjectSubmission
                       ? 'Enter title of project'
                       : isProjectSlab
@@ -1432,7 +1498,7 @@ export default function AddEntryDrawer({
                     ? 'Date of Consultancy'
                     : isVacancyEntry
                     ? 'As on Date'
-                    : isCategoryEAward
+                    : isCategoryEAward || isBestPaperAward
                     ? 'Date of Award'
                     : isEditorialReviewer
                     ? 'Date of Journal Issue'
@@ -1442,8 +1508,12 @@ export default function AddEntryDrawer({
                     ? 'Date of Hoisting'
                     : isResearchInfra
                     ? 'Date of Funding'
-                    : isEventOrganized || isPaperPresentation
+                    : isEventOrganized ||
+                      isPaperPresentation ||
+                      isActiveParticipation
                     ? 'Date of Event'
+                    : isHighImpactPreSub
+                    ? 'Date of Pre-Submission'
                     : isProjectSlab
                     ? 'Sanctioned Date'
                     : isProjectSubmission
@@ -2207,7 +2277,7 @@ export default function AddEntryDrawer({
             </div>
           )}
 
-          {isCategoryEAward && (
+          {(isCategoryEAward || isBestPaperAward) && (
             <div className="border-t border-slate-200 pt-4">
               <label className="mb-1.5 block text-xs font-medium text-slate-700">
                 Awarded by <span className="text-rose-600">*</span>
@@ -2387,6 +2457,57 @@ export default function AddEntryDrawer({
             </div>
           )}
 
+          {isActiveParticipation && (
+            <div className="border-t border-slate-200 pt-4">
+              <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                Role Played <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                value={eventRole}
+                onChange={(e) => setEventRole(e.target.value)}
+                placeholder="e.g., Presenter, Volunteer, Organizing Committee Member"
+                className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                required
+              />
+            </div>
+          )}
+
+          {isHighImpactPreSub && (
+            <div className="border-t border-slate-200 pt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Number of Q1/Q2 Publications <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="number"
+                  min="2"
+                  step="1"
+                  value={q1Q2Count}
+                  onChange={(e) => setQ1Q2Count(e.target.value)}
+                  placeholder="Minimum 2"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                  Number of Presentations <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="number"
+                  min="2"
+                  step="1"
+                  value={presentationsCount}
+                  onChange={(e) => setPresentationsCount(e.target.value)}
+                  placeholder="Minimum 2"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
           {!isPhdAwarded && (
             <>
               {!isBookChapter && (
@@ -2402,10 +2523,14 @@ export default function AddEntryDrawer({
                       ? 'Any Particulars on Guideship'
                       : isResearchInfra
                       ? 'Particulars like infrastructure details'
+                      : isBestPaperAward
+                      ? 'Particulars of Award'
                       : isMoocNptel ||
                         isEventOrganized ||
                         isScholarTravelGrant ||
-                        isPaperPresentation
+                        isPaperPresentation ||
+                        isActiveParticipation ||
+                        isHighImpactPreSub
                       ? 'Particulars'
                       : 'Particulars (Journal / Agency / Patent No.)'}
                   </label>
@@ -2432,6 +2557,12 @@ export default function AddEntryDrawer({
                         ? 'Grant amount, sanction letter no., or travel location'
                         : isPaperPresentation
                         ? 'Title of paper presented or session details'
+                        : isActiveParticipation
+                        ? 'Department / R&D Cell event details or participation summary'
+                        : isBestPaperAward
+                        ? 'Paper title, conference / journal name, or award citation'
+                        : isHighImpactPreSub
+                        ? 'Registration year, pre-submission date, or publication references'
                         : 'Optional identifying details'
                     }
                     className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-navy-800 focus:outline-none focus:ring-1 focus:ring-navy-800"
